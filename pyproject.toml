@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rainy75v2-monitor"
+version = "0.1.0"
+description = "PC performance monitoring, lock-key status, and reactive pixel pet companion prototype for WOB Rainy75 V2 TFT."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "psutil>=5.9",
+    "Pillow>=10.0",
+]
+
+[project.optional-dependencies]
+hid = ["hidapi>=0.14"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+rainy75v2-monitor = "rainy75v2_monitor.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

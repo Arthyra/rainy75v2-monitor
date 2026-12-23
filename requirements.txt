@@ -1,0 +1,5 @@
+psutil>=5.9
+Pillow>=10.0
+
+# Optional: only required when sending packets directly to the keyboard over USB HID.
+# pip install hidapi

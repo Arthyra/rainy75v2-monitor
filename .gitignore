@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Generated previews & local logs
+*.png
+*.html
+!docs/*.html
+*.log
+local_config.json
+.env
+
+# Never commit proprietary firmware or dumps
+*.bin
+inputs/
+vendor/
+libISP585.a
