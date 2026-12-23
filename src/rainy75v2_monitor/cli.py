@@ -9,7 +9,7 @@ from pathlib import Path
 from .collectors import collect_snapshot
 from .collectors.lhm import DEFAULT_LHM_URL
 from .pet_state import evaluate_pet_mood
-from .renderer import render_frame, write_html_preview
+from .renderer import ALL_THEMES, render_contact_sheet, render_frame, write_html_preview
 from .snapshot import SystemSnapshot
 
 
@@ -42,6 +42,9 @@ def main(argv: list[str] | None = None) -> int:
     p_once.add_argument("--no-nvidia", action="store_true", help="Skip nvidia-smi fallback")
 
     p_prev = sub.add_parser("preview", help="Render a 320x172 PNG (and optional HTML) preview")
+    p_prev.add_argument("--theme", choices=ALL_THEMES, default="minimal", help="Visual theme")
+    p_prev.add_argument("--all-themes", action="store_true", help="Render a 2x2 comparison sheet of all 4 themes")
+    p_prev.add_argument("--bg-image", type=Path, default=None, help="Background BongoCat/wallpaper image for bongocat theme")
     p_prev.add_argument("--out", type=Path, default=Path("preview.png"), help="Output PNG path")
     p_prev.add_argument("--html", type=Path, default=None, help="Optional HTML preview path")
     p_prev.add_argument("--demo-mood", choices=["idle", "focus", "busy", "hot"], default=None)
@@ -67,13 +70,19 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 
-    img = render_frame(snap, pet)
+    if args.all_themes:
+        img = render_contact_sheet(snap, pet, bg_image=args.bg_image)
+        label = "all-themes"
+    else:
+        img = render_frame(snap, pet, theme=args.theme, bg_image=args.bg_image)
+        label = args.theme
+
     args.out.parent.mkdir(parents=True, exist_ok=True)
     img.save(args.out)
-    print(f"Saved preview PNG: {args.out} (320x172, mood={pet.mood}, source={snap.source})")
+    print(f"Saved preview PNG: {args.out} ({img.width}x{img.height}, theme={label}, source={snap.source})")
     if args.html:
         args.html.parent.mkdir(parents=True, exist_ok=True)
-        write_html_preview(img, snap, pet, args.html)
+        write_html_preview(img, snap, pet, args.html, theme=label)
         print(f"Saved preview HTML: {args.html}")
     return 0
 
