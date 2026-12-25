@@ -1,36 +1,36 @@
 # Rainy75 V2 Monitor
 
-**English** | [简体中文](README.zh-CN.md)
+**简体中文** | [English](README.en.md)
 
-An experimental, source-only project for the **WOB Rainy75 V2 320×172 IPS display**. It combines the original typing companion BongoCat, the factory raincloud and electronic woodfish, and live PC performance monitoring on the same screen. The keyboard main controller and receiver remain stock.
+为 **WOB 雨75 V2（320×172 IPS 小屏）** 开发的开源实验项目，在同一块屏幕上集成原版 BongoCat、原厂雨云、电子木鱼和 PC 性能监控。键盘主控与接收器保持原厂固件。
 
-> **V4 / 4D5A — four modes verified on one physical keyboard, 2026-12-26.** This is an experimental engineering milestone, not a universal firmware release or a ready-to-flash download.
+> **V4 / 4D5A：2026-12-26，单台键盘四种模式全部通过实机验收。** 这是实验性工程里程碑，不是适用于所有设备的正式固件，也不是可直接刷入的下载包。
 
-## V4 at a glance
+## V4 实机进展
 
-| Mode / feature | Physical acceptance |
+| 模式 / 功能 | 验收结果 |
 | --- | --- |
-| Original BongoCat scene | Visible on the LCD; typing response confirmed |
-| Factory raincloud and woodfish | Both pages and interactions confirmed |
-| PC performance monitor | CPU/GPU graphic bars, six DMA-completed frames, normal exit; five further optimized frames averaged 4.47 s apart |
-| Screen controls | Fn+= switched from monitoring to BongoCat without the host reclaiming the display; Fn+- off/on confirmed |
-| Storage | 3,704 KiB free measured; both cat assets installed and integrity-checked, original S1.BIN preserved |
+| 原版 BongoCat | 实际小屏显示，打字联动正常 |
+| 原厂雨云与木鱼 | 两种页面及交互均正常 |
+| PC 性能监控 | CPU/GPU 图形条，6 帧实际 DMA 完成并正常退出；进一步优化后 5 帧平均间隔 4.47 秒 |
+| 屏幕控制 | Fn+= 从监控切回猫后主机不再抢屏；Fn+- 开关正常 |
+| 存储 | 实测剩余 3704 KiB，两份猫素材完整性校验通过，原有 S1.BIN 保留 |
 
-Only the IPS firmware was changed. Main 0.89 and receiver 0.67 were not programmed. The exact image, physical evidence, and remaining restrictions are in [4D5A hardware acceptance](docs/4d5a-handoff.md).
+仅修改 IPS 小屏固件，未刷写原厂主控 0.89 和接收器 0.67。完整证据、镜像标识及限制见 [4D5A 实机验收](docs/4d5a-handoff.md)。
 
-**Not yet verified:** other hardware batches, wireless live monitoring, long-duration stability, and all reconnect cases. The CPU/GPU bars are a technical placeholder, not the final visual design.
+**尚未验证：** 其他硬件批次、无线实时监控、长期稳定性、全部重连场景。CPU/GPU 双条目前仅是技术占位界面，并非最终美术设计。
 
-## PC-side features
+## PC 端能力
 
-- Optional HWiNFO Gadget and LibreHardwareMonitor collectors; psutil and NVIDIA-SMI fallbacks. Missing readings remain unknown rather than zero.
-- CPU/GPU utilization, temperature, power, memory and network readings where supported.
-- Lock-key states and passive keyboard battery notifications; no global key hooks or PC-side raw keystroke logging.
-- Five 320×172 PC-only preview themes, 60-second real sample history, and an idle-by-default desktop companion.
-- V4 native monitor and storage ownership, serialized acknowledgments, safe mode return and verified asset integrity.
+- 可选 HWiNFO Gadget、LibreHardwareMonitor 采集，psutil 和 NVIDIA-SMI 补齐；缺失指标保持未知，不伪装为零。
+- 支持硬件提供的 CPU/GPU 占用、温度、功耗、内存及网络读数。
+- 锁定键状态、被动键盘电量上报；不安装全局键盘钩子，不在 PC 端记录原始按键。
+- 五种 320×172 PC 预览主题、最近 60 秒真实历史、默认空闲启动的桌面控制中心。
+- V4 原生监控与素材存储保护、串行确认、页面切换及素材完整性校验。
 
-PC previews are not screenshots of the native firmware UI. The desktop preview and public V4 tools do **not** provide a one-click firmware installer or enable uncommissioned physical V4 devices.
+PC 预览不等于固件实机画面。公开 V4 工具和桌面程序不提供一键刷机，也不会自动解锁未完成独立验收的真实设备。
 
-## Try the PC tools (Windows PowerShell)
+## 体验 PC 工具（Windows PowerShell）
 
 ```powershell
 python -m pip install -e ".[dev]"
@@ -41,19 +41,19 @@ python -m rainy75v2_monitor.gui
 python -m pytest -q
 ```
 
-Use HWiNFO Gadget only if HWiNFO is already running and reporting the requested sensors. See [Windows sensor setup and preview guide (Chinese)](docs/sensors-and-preview.md). No driver or startup setting is changed by these commands. The latest host regression at acceptance was **252 tests plus 56 subtests**; the storage dry-run suite earlier passed 42 tests plus 5 subtests.
+HWiNFO Gadget 适用于已经运行并开启相关传感器上报的 HWiNFO。参见 [Windows 传感器配置与预览指南](docs/sensors-and-preview.md)。这些命令不会安装驱动或修改开机启动。验收时主机回归测试 **252 项 + 56 个子测试**通过；此前存储离线测试 42 项 + 5 个子测试通过。
 
-## Development and documentation
+## 开发文档
 
-- [V4 4D5A physical evidence](docs/4d5a-handoff.md)
-- [Current agent handoff and safety boundaries](docs/AGENT-HANDOFF.md)
-- [Original BongoCat integration](docs/v4-original-cat-reuse.md)
-- [Firmware source and historical model builds](firmware/ips-monitor-original-cat-v4/README.md)
-- [Desktop control center](docs/desktop-gui.md) · [portable packaging](docs/portable.md)
-- [Historical V3 hardware validation](docs/v3-hardware-validation.md)
+- [V4 4D5A 实机证据](docs/4d5a-handoff.md)
+- [当前工程交接与安全边界](docs/AGENT-HANDOFF.md)
+- [原版 BongoCat 集成](docs/v4-original-cat-reuse.md)
+- [屏幕固件源码及历史模型构建](firmware/ips-monitor-original-cat-v4/README.md)
+- [桌面控制中心](docs/desktop-gui.md) · [便携包](docs/portable.md)
+- [历史 V3 实机验证](docs/v3-hardware-validation.md)
 
-The V4 milestone is kept separate from the historical V3 baseline and the Python package version (`0.1.0`). Future work: better on-screen readability, a unified page lifecycle, reproducible public commissioning, and broader reliability testing. No further physical action is implied by downloading the source.
+V4 是独立于历史 V3 和 Python 包版本（`0.1.0`）的屏幕固件工程里程碑。后续方向包括提升小屏视觉可读性、统一页面管理、完善可复现的公开验收工具和更广泛的可靠性测试。下载源码不代表可以直接刷机。
 
-## License and acknowledgments
+## 许可与致谢
 
-Our source code is [MIT licensed](LICENSE). Community references: [rainy75v2-tft](https://github.com/xixiaotiam1219-lab/rainy75v2-tft), [Toooooooday/rainy75v2-bongocat-screen](https://github.com/Toooooooday/rainy75v2-bongocat-screen), and [AZ174/rainy75v2-screen](https://github.com/AZ174/rainy75v2-screen). The original BongoCat program is reused under its applicable source license; third-party artwork and vendor firmware are not covered by our MIT license and are **not distributed here**. No vendor BIN, proprietary images/deltas, private receipts, or user-local cat assets are included. See [third-party notices](THIRD_PARTY_NOTICES.md) and [disclaimer](DISCLAIMER.md).
+自有源码遵循 [MIT License](LICENSE)。参考社区项目：[rainy75v2-tft](https://github.com/xixiaotiam1219-lab/rainy75v2-tft)、[Toooooooday/rainy75v2-bongocat-screen](https://github.com/Toooooooday/rainy75v2-bongocat-screen)、[AZ174/rainy75v2-screen](https://github.com/AZ174/rainy75v2-screen)。原版 BongoCat 程序按上游适用许可复用；第三方美术与厂商固件不在自有 MIT 授权范围内，**仓库不分发**这些内容，也不包含厂商 BIN、私有镜像/差量、设备记录或用户本地猫素材。详见 [第三方声明](THIRD_PARTY_NOTICES.md) 与 [免责声明](DISCLAIMER.md)。
