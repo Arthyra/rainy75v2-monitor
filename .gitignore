@@ -21,3 +21,37 @@ local_config.json
 inputs/
 vendor/
 libISP585.a
+
+# Offline emulator artifacts (contain vendor input, never commit)
+offline-model.img
+monitor.elf
+
+# Private/generated firmware, diagnostic artifacts and transfer bundles
+*.img
+*.elf
+*.rom
+*.hex
+*.dump
+*.dmp
+*.rgb565
+*.zip
+*.private.json
+model-rebuild-delta*
+ips-preflight-source.patch
+*.pem
+*.key
+.env.*
+
+# Device-local evidence/launchers and manufacturer packages
+*.private.*
+*_private.py
+*.dpapi
+*.asar
+*.7z
+*.tar
+*.tar.gz
+*.gif
+*.bmp
+*.jpg
+*.jpeg
+*.webp

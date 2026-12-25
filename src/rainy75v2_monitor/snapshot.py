@@ -39,5 +39,10 @@ class SystemSnapshot:
     source: str = "none"
     notes: list[str] = field(default_factory=list)
 
+    # Optional readings from the selected hardware; missing is not zero.
+    cpu_freq_mhz: float | None = None
+    gpu_vram_used_gb: float | None = None
+    gpu_vram_total_gb: float | None = None
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

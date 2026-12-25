@@ -1,0 +1,41 @@
+# Preserving original IPS 0.02 display modes
+
+> Historical model/preflight stage. The current single-device V3 experimental evidence and unresolved issues are recorded in [hardware validation](v3-hardware-validation.md). Public hardware output remains disabled.
+
+Status: native-mode research and experimental monitor redesign, **no physical update**.
+
+## Evidence from the existing official software and IPS input
+
+The installed WOBHub 2.0.15 localization exposes Screen settings / Screen mode with Typing mode, Wooden fish mode, Wallpaper 1, Wallpaper 2; adjacent settings include showing typed text, showing key-press counts and animated wallpaper. The key mapping localization also exposes Previous keyboard screen mode and Next keyboard screen mode. The actual device can have more GIF storage slots; slot count is not a count of built-in games. No default keyboard shortcut or additional independently selectable mode has been established from the localization alone. The public [official showcase](https://www.wobkey.com/pages/rainy75-v2-showcase) describes an optional Color LCD for photos/GIFs and does not enumerate the native animations.
+
+The exact stock IPS 0.02 APP (SHA256 `32defab7902e57eb972a577fc6cbf3a7e57bc772d59b99f11038370412b77f41`) has readable debug-path references to `animation/cloud_render.c`, `animation/digital_rain.c`, and `cloud_ui_demo/graphics/gfx.c`. These show that native cloud/digital-rain implementation was compiled in, but do not prove that digital rain is a separate selectable mode. The cloud representation has not been identified as a single embedded PNG/GIF; it appears to use native procedural rendering. Copying pixels from a captured frame would not preserve the original animation/state reaction code.
+
+Nineteen LVGL v8 CF5 image descriptors in the exact original stock application were independently identified and decoded from RGB565 little-endian color words followed by straight alpha8 bytes per pixel. Private transparent PNG extractions contain woodfish, mallet, merit +1, toolbar, counters, glyphs and controls. The extraction verifies exact source-byte and output PNG SHA256, records descriptor address and image width/height. All 19 raw assets and their 12-byte descriptors match byte-for-byte in stock, the detector-only candidate and the earlier monitor candidate. Image files, contact sheet, data ranges and manufacturer binaries remain private off-repository; this project does not redistribute them. No user-supplied wallpaper files or images were accessed.
+
+## Keep native implementation, do not rebuild it as a GIF
+
+The right approach is to preserve the manufacturer application, including the existing renderer and keyboard event flow, and add a separately authorized monitor page. The detector-only offline model changes one call site and uses only the trailing Bank1 space; ordinary non-detector packets delegate to the original handler. That is useful evidence that the existing code and images remain present, not physical UI verification or proven safe erase behavior.
+
+The previous monitor prototype hooked six stock callback sites, took over a known cached full-frame surface on ordinary telemetry and overwrote its contents. Off-device traces show that it resumed original callbacks on exit/stale state, but the original image was guaranteed to return only after a subsequent native full frame. This is insufficient for preserving native cloud/woodfish UX. It also allowed unsolicited telemetry to restart the monitor after stale or page changes. The new monitor design is being independently tested before substitution:
+
+- Default original typing/woodfish/wallpaper modes remain untouched.
+- Explicit session entry is required; a telemetry packet alone must not take over the display. Exit, stale state and native mode switching disarm the session; no automatic re-entry.
+- Avoid modifying the borrowed original full-frame pixel buffer. Prefer a bounded, monitor-owned strip buffer with strict stock DMA-busy ownership, and constrain monitor operation to the known cached wallpaper path unless broader native rendering is proven safe.
+- Explicit exit should restore the still-owned original cached stock image without waiting for a new full frame; if ownership is uncertain, leave native drawing in control and report that restoration timing is unverified.
+- Keep physical device output locked and do not substitute an unvalidated new candidate for the previous exact-hash model.
+
+This is a preservation requirement. A passing monitor overlay model does not by itself prove the original animated pages will work on the physical keyboard. The first detector and final monitor both still need separately reviewed hardware/erase/recovery checks. No physical commands, update or flash are part of this research.
+
+## Actual original native-renderer experiment
+
+In a separate off-device Cortex-M model, original 0.02 machine-code functions were located: state initialization 0x0805E92A, native renderer 0x0805EAB0, animation-mode switch 0x0805E87C, state update 0x0805E988, digital rain 0x08061648, and cloud draw 0x08046928. Actual stock instructions (including FPU) executed against modeled state/time/counters and produced native 320×172 RGB565 frames. Raw internal animation mode 2 produced the complete white-cloud display; mode 1 produced green digital rain. Internal mode numbers are not necessarily the public Screen mode settings.
+
+By invoking the actual native state update with synthetic timing/typing counters, six original cloud visual states were rendered: raw0 white cloud, raw1 squeezed-eye cloud, raw2 beginning rain, raw5 darker rain cloud/background, raw3 tapering rain, raw4 yellow sun with cloud. These are visual descriptions, not officially documented mood names. After 120 seconds of synthetic idle time raw6 was reached, but its render encountered an uninitialized stock font pointer in the model; no substitute frame is generated. Mode/state connectivity indicators and timing belong to the synthetic model context, not live device measurements. These are stock-rendered frames, not redrawn art, actual camera captures, or proof of physical IPS execution. Private exports remain outside the repository and are not redistributed publicly.
+
+## Native-preserving monitor V2 candidate
+
+A distinct experimental source tree is now available in [firmware/ips-monitor-native-preserving](../firmware/ips-monitor-native-preserving/README.md), with [actual model results](../firmware/ips-monitor-native-preserving/model-results.json). Exact V2 model SHA256 `38288aeb3a02d3d3f6cbce7a37919b076472bbc4a88ba3f7d9d2281bc8dc55e7`, code/rodata 20388 bytes, BSS 3080 bytes. Old 4D52 monitor ec36c31... is a superseded archive, explicitly refused by its physical updater; it is not a flash candidate. The detector-only model is unchanged.
+
+Eight grouped ARM tests verify explicit ENTER and nonce-bound telemetry, fresh native wallpaper gate, original framebuffer never changed, DMA-aware 43 strips, exact prior native cached pixels on explicit/stale exit if ownership survives, no new takeover without explicit new entry, and native animation callback disarm. Actual original stock renderer execution compared six native mode2 mood-state frames and four raw mode frames: native state bytes and RGB565 output were identical in patched versus unmodified stock. Fifteen visual fixture scenes preserved byte-exact approved monitor output across all strips. Woodfish image bytes are preserved; woodfish actual LVGL callback execution and physical UI timing remain unverified. This is not a proof of all real-device behavior.
+
+Host [V2 simulation](../src/rainy75v2_monitor/monitor_transport_v2_mock.py) strictly requires exact V2 model SHA, new capability A7/4D53, and an explicit session ID4 ENTER with LE32 nonzero nonce; the A8/4D53 ACK means armed/pending, not visible. ID1 cannot auto-enter, ID2 exit disarms, stale/native mode transition requires explicit re-entry. The previous 4D52 path is rejected by V2. Mock code has no actual HID callback construction or physical CLI activation. The V2 static [preflight](../firmware/ips-monitor-native-preserving/ips_preflight_v2.py) never enables flash. Board facts and separate authorized actual actions remain prerequisites.

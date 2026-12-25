@@ -16,14 +16,16 @@ from typing import Literal
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from .history import UsageHistory
+from .iceblue import render_iceblue
 from .pet_state import PetStatus
 from .snapshot import SystemSnapshot
 
 SCREEN_W = 320
 SCREEN_H = 172
 
-ThemeName = Literal["minimal", "paper", "terminal", "bongocat"]
-ALL_THEMES: tuple[ThemeName, ...] = ("minimal", "paper", "terminal", "bongocat")
+ThemeName = Literal["iceblue", "minimal", "paper", "terminal", "bongocat"]
+ALL_THEMES: tuple[ThemeName, ...] = ("iceblue", "minimal", "paper", "terminal", "bongocat")
 
 _DISPLAY_FONTS = (
     "C:/Windows/Fonts/bahnschrift.ttf",
@@ -130,7 +132,7 @@ def _draw_minimal(snap: SystemSnapshot, pet: PetStatus) -> Image.Image:
 
     # Top bar (minimal hairline, no boxed cards)
     draw.text((12, 6), snap.timestamp[:5], fill=ink, font=f_label)
-    draw.text((60, 6), snap.kb_mode or "USB", fill=muted, font=f_label)
+    draw.text((60, 6), snap.kb_mode or "--", fill=muted, font=f_label)
 
     # CAPS / NUM clean square indicators
     cx = 98
@@ -169,8 +171,9 @@ def _draw_minimal(snap: SystemSnapshot, pet: PetStatus) -> Image.Image:
         draw.rectangle([x0, 114, x1, 119], fill=track)
         if pct is not None:
             fill_col = "#FF4D3D" if (temp is not None and temp >= 85) or pct >= 88 else accent
-            fw = max(2, int(round(bar_w * max(0.0, min(100.0, pct)) / 100.0)))
-            draw.rectangle([x0, 114, x0 + fw, 119], fill=fill_col)
+            fw = int(round(bar_w * max(0.0, min(100.0, pct)) / 100.0))
+            if fw:
+                draw.rectangle([x0, 114, x0 + fw - 1, 119], fill=fill_col)
 
     # Bottom metrics strip
     draw.line([(0, 136), (SCREEN_W, 136)], fill=line, width=1)
@@ -227,7 +230,7 @@ def _draw_paper(snap: SystemSnapshot, pet: PetStatus) -> Image.Image:
 
     # Top bar
     draw.text((14, 12), snap.timestamp[:5], fill=ink, font=f_label)
-    draw.text((62, 12), f"/ {snap.kb_mode or 'USB'}", fill=muted, font=f_meta)
+    draw.text((62, 12), f"/ {snap.kb_mode or '--'}", fill=muted, font=f_meta)
 
     cx = 122
     if snap.caps_lock:
@@ -297,7 +300,7 @@ def _draw_terminal(snap: SystemSnapshot, pet: PetStatus) -> Image.Image:
     draw.rectangle([0, 0, SCREEN_W, 20], fill=ink)
     draw.text((8, 4), f"SYS.MON  {snap.timestamp}", fill=bg, font=f_b)
     batt_str = f"{snap.kb_battery_pct}%" if snap.kb_battery_pct is not None else "--%"
-    right_hdr = f"{snap.kb_mode or 'USB'}  BAT:{batt_str}"
+    right_hdr = f"{snap.kb_mode or '--'}  BAT:{batt_str}"
     draw.text((SCREEN_W - 8 - _text_w(draw, right_hdr, f_b), 4), right_hdr, fill=bg, font=f_b)
 
     def meter_row(y: int, label: str, pct: float | None, right_text: str, temp: float | None = None) -> None:
@@ -421,10 +424,13 @@ def render_frame(
     snap: SystemSnapshot,
     pet: PetStatus,
     *,
-    theme: ThemeName = "minimal",
+    theme: ThemeName = "iceblue",
     bg_image: Path | None = None,
+    history: UsageHistory | None = None,
 ) -> Image.Image:
     """Render a 320x172 frame in the selected theme."""
+    if theme == "iceblue":
+        return render_iceblue(snap, history)
     if theme == "minimal":
         return _draw_minimal(snap, pet)
     if theme == "paper":
@@ -441,18 +447,21 @@ def render_contact_sheet(
     pet: PetStatus,
     *,
     bg_image: Path | None = None,
+    history: UsageHistory | None = None,
 ) -> Image.Image:
-    """Render a 2x2 comparison sheet of all 4 themes (each 320x172, crisp 2x scale)."""
+    """Render a two-column comparison sheet of all themes (each 320x172, crisp 2x scale)."""
     pad = 24
     label_h = 26
     tw, th = SCREEN_W * 2, SCREEN_H * 2
     sheet_w = pad * 3 + tw * 2
-    sheet_h = pad * 3 + (th + label_h) * 2
+    rows = (len(ALL_THEMES) + 1) // 2
+    sheet_h = pad * (rows + 1) + (th + label_h) * rows
     sheet = Image.new("RGB", (sheet_w, sheet_h), "#0E1013")
     draw = ImageDraw.Draw(sheet)
     f_lbl = _load_first(_MONO_BOLD_FONTS, 14)
 
     titles = {
+        "iceblue": "iceblue   (Quicksand twin dials)",
         "minimal": "1. minimal  (pure-black hardware gauge)",
         "paper": "2. paper    (e-paper / Braun grid)",
         "terminal": "3. terminal (retro CRT monospace)",
@@ -465,7 +474,7 @@ def render_contact_sheet(
         x = pad + col * (tw + pad)
         y = pad + row * (th + label_h + pad)
         draw.text((x, y), titles[theme], fill="#C9D1D9", font=f_lbl)
-        frame = render_frame(snap, pet, theme=theme, bg_image=bg_image)
+        frame = render_frame(snap, pet, theme=theme, bg_image=bg_image, history=history)
         scaled = frame.resize((tw, th), Image.Resampling.NEAREST)
         sheet.paste(scaled, (x, y + label_h))
         draw.rectangle([x - 1, y + label_h - 1, x + tw, y + label_h + th], outline="#30363D", width=1)
@@ -479,7 +488,7 @@ def write_html_preview(
     pet: PetStatus,
     out_path: Path,
     *,
-    theme: str = "minimal",
+    theme: str = "iceblue",
 ) -> Path:
     """Write a standalone HTML page displaying the rendered preview cleanly."""
     buf = BytesIO()

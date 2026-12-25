@@ -1,0 +1,41 @@
+{
+  "stock_sha256": "32defab7902e57eb972a577fc6cbf3a7e57bc772d59b99f11038370412b77f41",
+  "offline_model_sha256": "ec36c31f55892075c8ac483ddc5f674c6197ed2742d47a5632c12f7b21f38f45",
+  "elf_sha256": "6f78f837a227a491c8826e9898e2b1b9a85f2c4e65da8957a2541d3826210f4f",
+  "source_sha256": {
+    "monitor_ips.c": "a222170a5daa05217f64357783692e5206660d187c51fc376cb04970236f03d1",
+    "monitor_state.c": "af1f2fdb5f3e63f4763d99df37ba78a03926ae100903b0a0846b2be355971fe2",
+    "monitor_render.c": "af05f79facab4b2da106412c4efb11532e30fa328c8ba430aecdbbab4ea1c0bc"
+  },
+  "code_bytes": 17732,
+  "bss_bytes": 288,
+  "model_image_bytes": 540672,
+  "hooks": [
+    [
+      "0x807ca16",
+      "start"
+    ],
+    [
+      "0x805b5b8",
+      "ips"
+    ],
+    [
+      "0x807a73e",
+      "gui"
+    ],
+    [
+      "0x807a760",
+      "image"
+    ],
+    [
+      "0x807a764",
+      "misc"
+    ],
+    [
+      "0x805b282",
+      "cached_draw"
+    ]
+  ],
+  "physical_device_accessed": false,
+  "limitations": "Model only, original 0.02 IPS input, 1024KiB compatibility condition unverified on user device. No firmware upload API."
+}

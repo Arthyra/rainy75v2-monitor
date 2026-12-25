@@ -1,0 +1,32 @@
+{
+  "schema": "R75M-v1",
+  "offline": true,
+  "note": "Synthetic known-answer fixture only; never send to a physical device.",
+  "sequence": 4660,
+  "session": 2309737967,
+  "sample_ms": 4275878552,
+  "snapshot": {
+    "timestamp": "23:59:58",
+    "cpu_pct": 74,
+    "gpu_pct": 96,
+    "cpu_temp_c": 67,
+    "gpu_temp_c": 87,
+    "cpu_power_w": 42,
+    "gpu_power_w": 105,
+    "cpu_freq_mhz": 3800,
+    "gpu_vram_used_gb": 6.4,
+    "gpu_vram_total_gb": 8,
+    "ram_used_gb": 24,
+    "ram_total_gb": 32,
+    "net_down_bps": 1234567,
+    "net_up_bps": 389120,
+    "kb_battery_pct": 62,
+    "kb_mode": "2.4G",
+    "kb_charging": false,
+    "caps_lock": true,
+    "num_lock": true,
+    "source": "demo"
+  },
+  "body_hex": "5237354d01383412efcdab89ffff07004a609e026603a4011a04d80e800220036009800c87d6120000f005003e0006173b3a98badcfec8fc",
+  "candidate_capability_frame_prefix_hex": "be1a0b0d1f0000002c00ed"
+}

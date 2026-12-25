@@ -55,19 +55,25 @@ def _classify_device(node: dict[str, Any], parent_kind: str | None) -> str | Non
 def parse_lhm_tree(data: dict[str, Any]) -> dict[str, float]:
     """Extract normalized metrics from a LibreHardwareMonitor data.json tree."""
     result: dict[str, float] = {}
+    selected_gpu: dict[str, Any] | None = None
     cpu_temp_fallback: float | None = None
     gpu_temp_fallback: float | None = None
     cpu_power_fallback: float | None = None
 
     def walk(node: dict[str, Any], device_kind: str | None, category: str | None) -> None:
-        nonlocal cpu_temp_fallback, gpu_temp_fallback, cpu_power_fallback
+        nonlocal selected_gpu, cpu_temp_fallback, gpu_temp_fallback, cpu_power_fallback
 
         text = str(node.get("Text", "")).strip()
         text_low = text.lower()
         next_device = _classify_device(node, device_kind)
 
+        if next_device == "gpu" and device_kind != "gpu":
+            if selected_gpu is not None:
+                return
+            selected_gpu = node
+
         next_category = category
-        if text_low in ("load", "powers", "temperatures", "data", "throughput"):
+        if text_low in ("load", "powers", "temperatures", "data", "small data", "throughput"):
             next_category = text_low
 
         value_raw = node.get("Value")
@@ -89,6 +95,13 @@ def parse_lhm_tree(data: dict[str, Any]) -> dict[str, float]:
             elif next_device == "gpu":
                 if next_category == "load" and text_low == "gpu core":
                     result.setdefault("gpu_pct", value)
+                elif next_category in ("data", "small data") and text_low in (
+                    "gpu memory used", "gpu memory total", "d3d dedicated memory used",
+                ):
+                    unit = re.search(r"(?i)\b([mg]i?b)\s*$", str(value_raw))
+                    if unit and value >= 0:
+                        key = "gpu_vram_total_gb" if text_low.endswith("total") else "gpu_vram_used_gb"
+                        result.setdefault(key, value / 1024 if unit[1].lower().startswith("m") else value)
                 elif next_category == "powers" and ("package" in text_low or "total" in text_low):
                     result.setdefault("gpu_power_w", value)
                 elif next_category == "temperatures":

@@ -1,0 +1,193 @@
+{
+  "physical_hid": false,
+  "original_firmware_unmodified": true,
+  "conditions": "Model reset and actual stock dispatcher/queue/worker; hardware boot clock init/tick and WCH-specific instructions modeled; configured screen present/UART gate set explicitly. Unknown op payloads are synthetic routing probes, not assigned commands; no IPS reply/firmware implementation or real timing tested.",
+  "results": {
+    "071": {
+      "sha": "c9ecade81300d083e3a067498e67401dd323668b76c26450ad23f758394ccbd4",
+      "rows": [
+        {
+          "op": 0,
+          "payload_length": 0,
+          "screen": true,
+          "frame_length": 11,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 11,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 11,
+          "payload_length": 0,
+          "screen": true,
+          "frame_length": 11,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 11,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 24,
+          "payload_length": 0,
+          "screen": true,
+          "frame_length": 11,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 11,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 28,
+          "payload_length": 8,
+          "screen": true,
+          "frame_length": 19,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 19,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 30,
+          "payload_length": 6,
+          "screen": true,
+          "frame_length": 17,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 17,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 31,
+          "payload_length": 32,
+          "screen": true,
+          "frame_length": 43,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 43,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 31,
+          "payload_length": 64,
+          "screen": true,
+          "frame_length": 75,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 75,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 31,
+          "payload_length": 7,
+          "screen": false,
+          "frame_length": 18,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 0,
+          "simulated_uart_byte_identical": false
+        }
+      ]
+    },
+    "089": {
+      "sha": "15fa7d4e7e54bd989150b8520ec43a73c3fd92bd2ce337c80c4927abecd3bb05",
+      "rows": [
+        {
+          "op": 0,
+          "payload_length": 0,
+          "screen": true,
+          "frame_length": 11,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 11,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 11,
+          "payload_length": 0,
+          "screen": true,
+          "frame_length": 11,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 11,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 24,
+          "payload_length": 0,
+          "screen": true,
+          "frame_length": 11,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 11,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 28,
+          "payload_length": 8,
+          "screen": true,
+          "frame_length": 19,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 19,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 30,
+          "payload_length": 6,
+          "screen": true,
+          "frame_length": 17,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 17,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 31,
+          "payload_length": 32,
+          "screen": true,
+          "frame_length": 43,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 43,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 31,
+          "payload_length": 64,
+          "screen": true,
+          "frame_length": 75,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 75,
+          "simulated_uart_byte_identical": true
+        },
+        {
+          "op": 31,
+          "payload_length": 7,
+          "screen": false,
+          "frame_length": 18,
+          "handler_reached": true,
+          "queue_byte_identical": true,
+          "pending": 1,
+          "simulated_uart_length": 0,
+          "simulated_uart_byte_identical": false
+        }
+      ]
+    }
+  }
+}

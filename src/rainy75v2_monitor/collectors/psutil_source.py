@@ -28,7 +28,14 @@ class PsutilCollector:
         self._last_net = net
         self._last_time = now
 
+        try:
+            freq = psutil.cpu_freq()
+            mhz = freq.current if freq and freq.current > 0 else None
+        except (AttributeError, NotImplementedError, OSError, RuntimeError, psutil.Error):
+            mhz = None
+
         return {
+            "cpu_freq_mhz": mhz,
             "cpu_pct": round(float(cpu_pct), 1),
             "ram_pct": round(float(mem.percent), 1),
             "ram_used_gb": round(mem.used / (1024**3), 1),
