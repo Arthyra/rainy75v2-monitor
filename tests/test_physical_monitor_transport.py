@@ -121,6 +121,8 @@ def rig(monkeypatch):
         caps.append(expected)
         return fake.caps
     monkeypatch.setattr(p,"_require_live_enablement",lambda:None)
+    # Fully fake Windows environment, including on Linux CI; no global platform patch.
+    monkeypatch.setattr(p,"sys",SimpleNamespace(platform="win32"))
     monkeypatch.setattr(p,"time",SimpleNamespace(time=lambda:t[0],monotonic=lambda:t[0],
         sleep=lambda seconds:t.__setitem__(0,t[0]+seconds)))
     monkeypatch.setattr(p.importlib,"import_module",mock_import)
@@ -287,3 +289,10 @@ def test_production_hard_interlock_precedes_authority_and_import(rig,monkeypatch
     with pytest.raises(MonitorTransportError,match="physical transport is disabled"):
         p.PhysicalMonitorTransport.open_confirmed(rig.permit,authority=authority)
     assert not authority.calls and not rig.imported and not rig.caps and not rig.fake.events
+
+
+def test_non_windows_gate_cannot_import_hid(rig,monkeypatch):
+    monkeypatch.setattr(p,"sys",SimpleNamespace(platform="linux"))
+    with pytest.raises(MonitorTransportError):
+        p.PhysicalMonitorTransport.open_confirmed(rig.permit,authority=MockAuthority())
+    assert not rig.imported and not rig.fake.frames

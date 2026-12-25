@@ -1,0 +1,176 @@
+{
+  "mode": "synthetic-model-only",
+  "physical_activation_allowed": false,
+  "candidate_sha256": "8319a9dd5b21f4c91d27ed6d8c7bc13a1c2558a9f83bf83e33ac2890fe0e54d9",
+  "exact_private_inputs": true,
+  "asset_sizes": {
+    "CAT.BIN": 626800,
+    "S1.GIF": 12164
+  },
+  "asset_sha256": {
+    "CAT.BIN": "4bc0bd4e6cb2fbecc1a9d79045584a478fc37d0c7caddfc9bbb0bce63f403831",
+    "S1.GIF": "76c7fb67f6af1c5c775d5eca1a5977e24c72fce99a13f4c97a813d172c6b6f95"
+  },
+  "data_chunks": 2755,
+  "commands": 2788,
+  "polls": 2788,
+  "simulated_seconds": 139.4,
+  "confirmed_readback_sizes": {
+    "CAT.BIN": 626800,
+    "S1.GIF": 12164
+  },
+  "verified_crc32": {
+    "CAT.BIN": "9148de6a",
+    "S1.GIF": "3eabce1b"
+  },
+  "released": true,
+  "sample_ACK_trace": [
+    [
+      13,
+      0,
+      167,
+      19799
+    ],
+    [
+      13,
+      7,
+      239,
+      0
+    ],
+    [
+      13,
+      9,
+      240,
+      0
+    ],
+    [
+      13,
+      8,
+      0,
+      8
+    ],
+    [
+      13,
+      9,
+      242,
+      0
+    ],
+    [
+      13,
+      7,
+      239,
+      4
+    ],
+    [
+      1,
+      0,
+      0,
+      1953
+    ],
+    [
+      13,
+      9,
+      243,
+      0
+    ],
+    [
+      2,
+      0,
+      0,
+      0
+    ],
+    [
+      2,
+      1,
+      0,
+      1
+    ],
+    [
+      2,
+      2,
+      0,
+      2
+    ],
+    [
+      2,
+      3,
+      0,
+      3
+    ],
+    [
+      11,
+      12,
+      0,
+      12336
+    ],
+    [
+      11,
+      14,
+      0,
+      21258
+    ],
+    [
+      11,
+      16,
+      0,
+      11825
+    ],
+    [
+      11,
+      18,
+      0,
+      18759
+    ],
+    [
+      11,
+      20,
+      0,
+      8262
+    ],
+    [
+      11,
+      22,
+      0,
+      12849
+    ],
+    [
+      11,
+      24,
+      0,
+      13873
+    ],
+    [
+      11,
+      26,
+      0,
+      2612
+    ],
+    [
+      13,
+      9,
+      245,
+      2
+    ],
+    [
+      13,
+      10,
+      1,
+      10
+    ],
+    [
+      13,
+      9,
+      240,
+      2
+    ],
+    [
+      13,
+      7,
+      239,
+      0
+    ]
+  ],
+  "FAT_commit_atomicity_proven": false,
+  "real_E4_freshness_proven": false,
+  "actual_device_accessed": false
+}

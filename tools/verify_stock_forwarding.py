@@ -28,7 +28,7 @@ PROFILES = {
 }
 def reg(n): return UC_RISCV_REG_X0 + n
 
-def run(blob, p, op, payload, *, screen=1):
+def run(blob, p, op, payload, *, screen=1, legacy_sub=None, legacy_sequence=0):
     cpu=Uc(UC_ARCH_RISCV, UC_MODE_RISCV32)
     for base,size in ((0,0x90000),(0x20000000,0x20000),(0x40000000,0x100000),(0xe000e000,0x1000)):
         cpu.mem_map(base,size)
@@ -76,7 +76,12 @@ def run(blob, p, op, payload, *, screen=1):
         assert cpu.reg_read(UC_RISCV_REG_PC)==0x1000
     cpu.emu_start(p["reset"],0x200001c2,timeout=5_000_000,count=2_000_000)
     assert cpu.reg_read(UC_RISCV_REG_PC)==0x200001c2 and cpu.reg_read(reg(3))==p["gp"]
-    frame=bytes([0xbe,0x1a,11+len(payload),13,op,0,0,0])+payload
+    # The legacy storage option is only used by offline synthetic routing tests.
+    if legacy_sub is None:
+        frame=bytes([0xbe,0x1a,11+len(payload),13,op,0,0,0])+payload
+    else:
+        assert legacy_sub in (1,2,3,4,10,11) and 0 <= legacy_sequence <= 65535
+        frame=bytes([0xbe,0x1a,11+len(payload),legacy_sub,legacy_sequence&255,legacy_sequence>>8,0,0])+payload
     frame+=struct.pack("<H",sum(frame[3:]))+b"\xed"
     cpu.mem_write(0x20014000,frame)
     cpu.reg_write(reg(10),0x20014000)

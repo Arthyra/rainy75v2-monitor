@@ -1,0 +1,196 @@
+{
+  "exact_model": {
+    "text_bytes": 18256,
+    "bss_bytes": 3072,
+    "model_sha256": "b28ad79531d923fd061be4c126be69ba73e9f16483d6d008711436da93476094",
+    "elf_sha256": "8afee4778a9279790f533249e762e5bdb1f9410f02a5fd7717eb6fcf6b243245"
+  },
+  "stock": {
+    "brightness": [
+      20,
+      [
+        [
+          1073807360,
+          4,
+          35999
+        ],
+        [
+          1073807360,
+          4,
+          28799
+        ]
+      ]
+    ],
+    "selected": [
+      0,
+      1
+    ],
+    "persist_callback_arguments": [
+      [
+        20,
+        0
+      ],
+      [
+        20,
+        1
+      ],
+      [
+        20,
+        1
+      ]
+    ]
+  },
+  "v3": {
+    "brightness": [
+      20,
+      [
+        [
+          1073807360,
+          4,
+          35999
+        ],
+        [
+          1073807360,
+          4,
+          28799
+        ]
+      ]
+    ],
+    "monitor_status_after_native_previous": [
+      225,
+      1
+    ],
+    "monitor_status_after_native_next": [
+      225,
+      1
+    ],
+    "selected": [
+      0,
+      1
+    ],
+    "persist_callback_arguments": [
+      [
+        20,
+        0
+      ],
+      [
+        20,
+        1
+      ],
+      [
+        20,
+        1
+      ]
+    ]
+  },
+  "limitation": "Original dispatcher, brightness setter, fade worker run; actual PWM, native selector drawing and flash writes stubbed. No physical keymap/keyboard.",
+  "candidate": {
+    "text_bytes": 18300,
+    "bss_bytes": 3072,
+    "model_sha256": "e3d1f86f7ba308cb27a240ab71b54d103e56ba06c90192c9039b11a036b88a1c",
+    "elf_sha256": "ee17047ff42465030c53d48fafc9896323046b3a7b81b8de829d78e7095c55c3"
+  },
+  "patched_v3": {
+    "brightness": [
+      20,
+      [
+        [
+          1073807360,
+          4,
+          35999
+        ],
+        [
+          1073807360,
+          4,
+          28799
+        ]
+      ]
+    ],
+    "monitor_status_after_native_previous": [
+      227,
+      0
+    ],
+    "monitor_status_after_native_next": [
+      227,
+      0
+    ],
+    "selected": [
+      0,
+      1
+    ],
+    "persist_callback_arguments": [
+      [
+        20,
+        0
+      ],
+      [
+        20,
+        1
+      ],
+      [
+        20,
+        1
+      ]
+    ]
+  },
+  "existing_model_regression": {
+    "checks": 10,
+    "monitor_rgb565_sha256": "3a5fe95f8bba71517d342ef8e3da57c269150ee96cd169deeaf2a48b1b3d579f",
+    "exact_stock_lvgl_flush_ready_executed": true,
+    "stock_framebuffer_unchanged": true,
+    "model_boundary_only": true,
+    "actual_panel_not_tested": true,
+    "actual_native_frames_equal": [
+      {
+        "raw_mode": 0,
+        "time_ms": 10000,
+        "rgb565_sha256": "efe40174f3adf837b3c49d21ef8706211edf0ac637518cff70507a0153dd41b8"
+      },
+      {
+        "raw_mode": 0,
+        "time_ms": 12000,
+        "rgb565_sha256": "c6157060b0ce1758a26aca1d768fe7bb540054615d322945e17b0fe8d792f658"
+      },
+      {
+        "raw_mode": 1,
+        "time_ms": 14000,
+        "rgb565_sha256": "2acf15c7150505c755e351fb480b6cdc5b4aa22795608afd8362807c7c3f0ed9"
+      },
+      {
+        "raw_mode": 2,
+        "time_ms": 16000,
+        "rgb565_sha256": "e4db7e1504fdf9dedef5679d365036402fe576b40151b590b2236a1b64ba8332"
+      },
+      {
+        "raw_mode": "mode2-mood-0",
+        "time_ms": 20000,
+        "rgb565_sha256": "75e78532294ebe6178cb240c8816a71ad131c26f7ad59140cd378f667f0d92dd"
+      },
+      {
+        "raw_mode": "mode2-mood-1",
+        "time_ms": 23000,
+        "rgb565_sha256": "6e78eb8bfe887226c69dbc81d608986815bae01ced307eb800dfb589b8e50e02"
+      },
+      {
+        "raw_mode": "mode2-mood-2",
+        "time_ms": 23600,
+        "rgb565_sha256": "928f1fe85c3f88da9242ffd8ac5d0c1fac977f9851308b109f3b6df1c67363a2"
+      },
+      {
+        "raw_mode": "mode2-mood-5",
+        "time_ms": 25000,
+        "rgb565_sha256": "2acef0404ba3ec21ce7f4be2d77c3878f4e9f62034f801be168daff397db38a6"
+      },
+      {
+        "raw_mode": "mode2-mood-3",
+        "time_ms": 27000,
+        "rgb565_sha256": "69d5d71f7196d3673479c586f917d981d5e4a6dc110db2c0d19a3f551987c677"
+      },
+      {
+        "raw_mode": "mode2-mood-4",
+        "time_ms": 28000,
+        "rgb565_sha256": "520143fff3879a0969f8fafba70587c4a7d01ce7d6e4d2735be51e01edfeeda8"
+      }
+    ]
+  }
+}

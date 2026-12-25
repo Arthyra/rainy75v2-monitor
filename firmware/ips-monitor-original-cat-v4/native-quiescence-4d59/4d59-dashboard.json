@@ -1,0 +1,30 @@
+{
+  "manifest": {
+    "text_bytes": 23632,
+    "bss_bytes": 3244,
+    "model_sha256": "7f17b9028ec267f68aca97cb5261854d90a3d0e0152547c10cdb07e9945927f9",
+    "elf_sha256": "f53ae8684c571cfef6c7ebd08ed14c0e564e2b8a6db0ba7008ae5ba4922ef709"
+  },
+  "cases": {
+    "idle": {
+      "rgb565_sha256": "933c9fdfcbe0bf6dcd6bc5343df9267d7eaab6462a9c7c9422a72b9043ef93cb",
+      "strips": 43,
+      "host_exact": true
+    },
+    "busy": {
+      "rgb565_sha256": "a3c60733d9c5c9f14e7987608c82503aded5811376db6cacdb02fe179d7328e6",
+      "strips": 43,
+      "host_exact": true
+    },
+    "hot": {
+      "rgb565_sha256": "2ad23108abbcea164f549c7ec83161cefe070f59811cb8e8c11d4336f62f02e8",
+      "strips": 43,
+      "host_exact": true
+    },
+    "unknown": {
+      "rgb565_sha256": "4cd695f63b15b096f2a27794f9de852f6617261bedac174ab2733bb9271f56ae",
+      "strips": 43,
+      "host_exact": true
+    }
+  }
+}

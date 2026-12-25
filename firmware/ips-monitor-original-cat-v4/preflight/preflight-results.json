@@ -1,0 +1,46 @@
+{
+  "source_commit": "f085228229f371118093823f404bbb22b4e1ce60",
+  "exact_source_blobs": 15,
+  "candidate_D": {
+    "text_bytes": 20260,
+    "bss_bytes": 3216,
+    "model_sha256": "8248d82960a33d3c790a2b308e54a91ace5cd7445a794603ef60a9efcd3af919",
+    "elf_sha256": "45de6819549b7bc5d36045d72333a1d46b3befe1c3c3d8f13e25f7961cfae84a"
+  },
+  "candidate_bytes": 540672,
+  "original_stock_changed_bytes": 40,
+  "verified_original_callsites": 11,
+  "stock_recovery": {
+    "bytes": 502925,
+    "sha256": "32defab7902e57eb972a577fc6cbf3a7e57bc772d59b99f11038370412b77f41",
+    "local_input_verified": true
+  },
+  "v3_recovery": {
+    "bytes": 540672,
+    "sha256": "b28ad79531d923fd061be4c126be69ba73e9f16483d6d008711436da93476094",
+    "local_file_verified": false
+  },
+  "private_assets": {
+    "CAT.BIN": {
+      "bytes": 626800,
+      "sha256": "4bc0bd4e6cb2fbecc1a9d79045584a478fc37d0c7caddfc9bbb0bce63f403831",
+      "crc32": "9148de6a"
+    },
+    "S1.GIF": {
+      "bytes": 12164,
+      "sha256": "76c7fb67f6af1c5c775d5eca1a5977e24c72fce99a13f4c97a813d172c6b6f95"
+    }
+  },
+  "hardware_accessed": false,
+  "firmware_output": false,
+  "storage_output": false,
+  "physical_activation_allowed": false,
+  "physical_blockers": [
+    "physical device identity/current V3 installation not rechecked",
+    "actual unit bootloader erase range historically assumed, not independently established",
+    "V4 4D56 physical runtime intentionally unavailable",
+    "missing reviewed V4 safe asset-transfer capability and owner pause/close lifecycle",
+    "actual slot and CAT.BIN replacement authorization/backup evidence absent",
+    "exact IPS-only physical operation approval absent"
+  ]
+}

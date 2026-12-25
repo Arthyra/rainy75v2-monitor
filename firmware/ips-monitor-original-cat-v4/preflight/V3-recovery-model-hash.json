@@ -1,0 +1,11 @@
+{
+  "manifest": {
+    "text_bytes": 18256,
+    "bss_bytes": 3072,
+    "model_sha256": "b28ad79531d923fd061be4c126be69ba73e9f16483d6d008711436da93476094",
+    "elf_sha256": "8afee4778a9279790f533249e762e5bdb1f9410f02a5fd7717eb6fcf6b243245"
+  },
+  "image_bytes": 540672,
+  "reconstructed_in_memory_only": true,
+  "actual_recovery_file_checked": false
+}

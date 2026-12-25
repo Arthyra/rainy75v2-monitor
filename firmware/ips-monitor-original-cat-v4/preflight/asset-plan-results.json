@@ -1,0 +1,22 @@
+{
+  "offline_plan_only": true,
+  "actual_storage_approved": false,
+  "assets": [
+    {
+      "fat_83_name": "CAT     BIN",
+      "bytes": 626800,
+      "chunks": 2702,
+      "final_chunk_bytes": 168,
+      "crc16": 37487,
+      "sha256": "4bc0bd4e6cb2fbecc1a9d79045584a478fc37d0c7caddfc9bbb0bce63f403831"
+    },
+    {
+      "fat_83_name": "S1      GIF",
+      "bytes": 12164,
+      "chunks": 53,
+      "final_chunk_bytes": 100,
+      "crc16": 18715,
+      "sha256": "76c7fb67f6af1c5c775d5eca1a5977e24c72fce99a13f4c97a813d172c6b6f95"
+    }
+  ]
+}

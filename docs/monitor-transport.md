@@ -1,6 +1,6 @@
 # IPS monitor: host transport contract (simulation only)
 
-> Historical model/preflight stage. The current single-device V3 experimental evidence and unresolved issues are recorded in [hardware validation](v3-hardware-validation.md). Public hardware output remains disabled.
+> Historical model/preflight stage. The historical V3 evidence is recorded in [V3 hardware validation](v3-hardware-validation.md). See [4D5A](4d5a-handoff.md) for the current single-device milestone. Public V4 hardware output remains gated.
 
 The existing `telemetry --dry-run` remains the public entry point. No
 physical enable flag, actual HID calls, firmware upload or production

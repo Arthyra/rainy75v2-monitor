@@ -1,0 +1,32 @@
+--- a/monitor_ips.c
++++ b/monitor_ips.c
+@@ -175,6 +175,16 @@
+  if(armed||enter_requested||overlay_drawn)request_native_exit();
+  ((void(*)(uint32_t))0x0805a8f5u)(page);
+ }
++/* Stock BE17 queues a fade, then selects at 0x0805B064 instead of the
++ * direct 0x0805AD30 path. Disarm at the command boundary immediately,
++ * before the next monitor strip, and cover delayed native selector too. */
++void rainy_hook_page_command(uint32_t page){
++ if(armed||enter_requested||overlay_drawn)request_native_exit();
++ ((void(*)(uint32_t))0x0805ad43u)(page);
++}
++void rainy_hook_delayed_select_mode(uint32_t page){
++ rainy_hook_select_mode(page);
++}
+ void rainy_hook_cached_draw(uint16_t x,uint16_t y,uint16_t w,uint16_t h,const uint8_t *p){
+  if(active_overlay())return; /* both native direct wallpaper call sites */
+  original_draw(x,y,w,h,p);
+--- a/test_v3_model.py
++++ b/test_v3_model.py
+@@ -10,7 +10,9 @@
+        "misc":(0x0807a764,0x0805b030),"draw":(0x0805b282,0x0805d6f2),
+        "initial_draw":(0x0805ac1a,0x0805d6f2),
+        "lvgl_flush":(0x0807ad3c,0x0805d68a),
+-       "select_mode":(0x0805ad30,0x0805a8f4)}
++       "select_mode":(0x0805ad30,0x0805a8f4),
++       "page_command":(0x0805b4ec,0x0805ad42),
++       "delayed_select_mode":(0x0805b064,0x0805a8f4)}
+ def bl(src,dest):
+     v=((dest&~1)-src-4)&0x1ffffff;s=v>>24;i1=(v>>23)&1;i2=(v>>22)&1
+     return struct.pack("<HH",0xf000|s<<10|(v>>12)&1023,0xd000|((~(i1^s))&1)<<13|((~(i2^s))&1)<<11|(v>>1)&2047)

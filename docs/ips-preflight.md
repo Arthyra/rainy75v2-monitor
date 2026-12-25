@@ -1,6 +1,6 @@
 # IPS-only candidate preflight (2026-12-25; no hardware writes)
 
-> Historical model/preflight stage. The current single-device V3 experimental evidence and unresolved issues are recorded in [hardware validation](v3-hardware-validation.md). Public hardware output remains disabled.
+> Historical model/preflight stage. The historical V3 evidence is recorded in [V3 hardware validation](v3-hardware-validation.md). See [4D5A](4d5a-handoff.md) for the current single-device milestone. Public V4 hardware output remains gated.
 
 Status: reproducible candidate prepared for offline testing; **not approved for physical flashing**. 1024KiB/series 13 is a working hypothesis, not a fact about this physical unit.
 

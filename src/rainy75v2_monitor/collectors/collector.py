@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
 
 from ..snapshot import SystemSnapshot
 from .hwinfo_gadget import read_hwinfo_snapshot
@@ -13,14 +14,14 @@ from .nvidia import fetch_nvidia_gpu, fetch_matching_nvidia_gpu
 from .psutil_source import PsutilCollector
 from .windows_locks import read_lock_keys
 
-_default_psutil: PsutilCollector | None = None
+_worker_local = threading.local()
 
 
 def _get_psutil() -> PsutilCollector:
-    global _default_psutil
-    if _default_psutil is None:
-        _default_psutil = PsutilCollector()
-    return _default_psutil
+    # Each explicit worker session gets fresh CPU/network baselines.
+    if not hasattr(_worker_local,"psutil"):
+        _worker_local.psutil=PsutilCollector()
+    return _worker_local.psutil
 
 
 def collect_snapshot(

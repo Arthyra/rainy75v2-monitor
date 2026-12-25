@@ -22,6 +22,7 @@ from . import monitor_transport_v3_serial as serial
 from .protocol import build_be1a
 from .telemetry import build_offline_envelope, OfflineTelemetrySession
 from .snapshot import SystemSnapshot
+from .monitor_lifecycle import ContinuityGuard, windows_suspend_bias_reader, SessionInterrupted
 
 VID,PID,PAGE,USAGE,IFACE=0x36b0,0x3075,0xff60,0x61,2
 RELEASE=0x59
@@ -71,7 +72,7 @@ def _wobhub_closed():
                      capture_output=True,text=True,errors="replace",check=True,timeout=8)
     require("wobhub.exe" not in p.stdout.lower(),"close WOBHub before live monitoring")
 
-def _check_descriptor(module,p,*,metadata=False,location=None):
+def _check_descriptor(module,p,*,metadata=False,location=None,caps=None):
     rows=[r for r in module.enumerate(VID,PID) if (r.get("usage_page"),r.get("usage"),r.get("interface_number"))==(PAGE,USAGE,IFACE)]
     require(len(rows)==1,"wired vendor collection not unique")
     require(not module.enumerate(VID,0x3078) and not module.enumerate(VID,0x3079),"boot device present")
@@ -79,18 +80,24 @@ def _check_descriptor(module,p,*,metadata=False,location=None):
     values=tuple(row.get(k) for k in ("vendor_id","product_id","usage_page","usage","interface_number","release_number","path","serial_number"))
     require(values==(VID,PID,PAGE,USAGE,IFACE,RELEASE,p.path,p.serial),"selected wired descriptor does not match")
     if metadata:
-        require(_read_windows_caps(p)==(VID,PID,PAGE,USAGE,257,257,p.serial),"exact descriptor geometry/serial mismatch")
+        # A separate candidate runtime passes its own gated reader here.
+        require((caps or _read_windows_caps)(p)==(VID,PID,PAGE,USAGE,257,257,p.serial),"exact descriptor geometry/serial mismatch")
         current=_location()
         require(location is None or current==location,"physical USB location changed")
         return current
 
 def _read_windows_caps(expected: InstallAssertion) -> tuple[int,int,int,int,int,int,str]:
+    """V3-gated exact-path descriptor read; see _windows_caps."""
+    require(type(expected) is InstallAssertion and expected.meets_gate(), "independent installed-image assertion required")
+    return _windows_caps(expected.path)
+
+def _windows_caps(path: bytes) -> tuple[int,int,int,int,int,int,str]:
     """Metadata-only exact-path recheck after authorization, no reports.
 
     Open a zero-access handle only to read HID attributes, HIDP_CAPS and
     serial; always close it before opening the HIDAPI transport handle.
+    The caller must gate its own installed-image assertion first.
     """
-    require(type(expected) is InstallAssertion and expected.meets_gate(), "independent installed-image assertion required")
     if sys.platform != "win32":
         raise MonitorTransportError("Windows-only descriptor validation")
     import ctypes as c
@@ -111,7 +118,7 @@ def _read_windows_caps(expected: InstallAssertion) -> tuple[int,int,int,int,int,
     free=bind(h,"HidD_FreePreparsedData",w.BOOL,c.c_void_p)
     caps_fn=bind(h,"HidP_GetCaps",c.c_long,c.c_void_p,c.POINTER(Caps))
     serial=bind(h,"HidD_GetSerialNumberString",w.BOOL,w.HANDLE,c.c_void_p,w.ULONG)
-    handle=open_file(expected.path.decode("ascii"),0,3,None,3,0,None)
+    handle=open_file(path.decode("ascii"),0,3,None,3,0,None)
     if handle in (None,c.c_void_p(-1).value):
         raise MonitorTransportError("could not recheck exact HID descriptor")
     try:
@@ -137,25 +144,53 @@ def _read_windows_caps(expected: InstallAssertion) -> tuple[int,int,int,int,int,
 
 
 class _Boundary:
-    def __init__(self,module,p,handle,location,deadline):
+    # Extra read-only OP31 IDs a separate candidate subclass may send; V3 has none.
+    OWNER_QUERY_IDS=()
+    def __init__(self,module,p,handle,location,deadline,caps=None):
         self.module,self.permit,self.handle,self.location,self.deadline=module,p,handle,location,deadline
+        self.caps=caps
         self.owner=None
         self.cap_attempted=self.enter_attempted=False
         self.last_id1_sequence=None
+        self.continuity=ContinuityGuard(suspend_bias=windows_suspend_bias_reader())
+        self.last_process_check=None
 
-    def _guard(self):
-        require(_active is self and self.handle is not None and time.monotonic()<self.deadline,
-                "closed or expired live transport")
-        _check_descriptor(self.module,self.permit)
+    def _guard(self,*,write=False,metadata=False):
+        try:
+            self.continuity.check()
+            require(_active is self and self.handle is not None and time.monotonic()<self.deadline,
+                    "closed or expired live transport")
+            # Always check at operation entry; recheck during a slow serialized
+            # exchange at most once per second before transmitting another report.
+            if metadata or (write and (self.last_process_check is None or
+                    time.monotonic()-self.last_process_check>=1.0)):
+                try:_wobhub_closed()
+                except Exception:
+                    self.continuity.invalidate("WOBHub conflict or process check unavailable")
+                    raise
+                self.last_process_check=time.monotonic()
+            try:
+                _check_descriptor(self.module,self.permit,metadata=metadata,
+                                  location=self.location if metadata else None,caps=self.caps)
+            except Exception:
+                self.continuity.invalidate("wired device identity no longer verified")
+                raise
+            self.continuity.check()
+        except Exception as e:
+            self.continuity.invalidate("device identity/process/continuity check failed")
+            if self.owner is not None:self.owner._uncertain()
+            raise SessionInterrupted(self.continuity.reason) from e
 
     def write_report(self,frame,timeout_ms):
-        self._guard()
+        self._guard(write=True)
         require(type(frame) is bytes and len(frame)==256 and 1<=timeout_ms<=250,"invalid report")
         if frame!=E4_QUERY:
             fid=struct.unpack_from("<H",frame,5)[0]
             if fid==0:
                 require(not self.cap_attempted and frame==build_be1a(31,0),"only one explicit capability probe")
                 self.cap_attempted=True
+            elif fid in self.OWNER_QUERY_IDS:
+                require(frame==build_be1a(31,fid),"read-only candidate query only")
             elif fid==4:
                 require(self.owner.connected and not self.enter_attempted and frame==build_enter_frame(struct.unpack_from("<I",frame,8)[0]),"only one explicit V3 ENTER")
                 self.enter_attempted=True
@@ -175,6 +210,7 @@ class _Boundary:
             else:raise MonitorTransportError("unapproved frame type")
         started=time.monotonic()
         n=self.handle.write(b"\x00"+frame)
+        self.continuity.check()
         require(type(n) is int and n==257 and (time.monotonic()-started)*1000<=timeout_ms,
                 "partial or late write; delivery uncertain")
         return 256
@@ -183,6 +219,7 @@ class _Boundary:
         self._guard()
         require(1<=timeout_ms<=250,"invalid read timeout")
         raw=bytes(self.handle.read(257,timeout_ms=timeout_ms))
+        self.continuity.check()
         return raw or None
 
 class _LiveV3Transport(SimulatedNativeMonitorV3):
@@ -196,11 +233,17 @@ class _LiveV3Transport(SimulatedNativeMonitorV3):
     def _enter_lock(self):
         super()._enter_lock()
         try:
-            _wobhub_closed()
-            _check_descriptor(self._io.module,self._permit,metadata=True,location=self._io.location)
+            self._io._guard(metadata=True)
         except BaseException:
             self._lock.release()
             raise
+    def check_continuity(self):
+        """Owner-only, read clocks; no device report or automatic re-entry."""
+        try:self._io.continuity.check()
+        except SessionInterrupted:
+            self._uncertain()
+            raise
+
     def close(self):
         global _active
         require(self._lock.acquire(blocking=False),"operation in flight")
@@ -247,14 +290,19 @@ def _open_live(p,*,explicit_live=False):
 
 def _run(t,collector,*,samples,clock=time.monotonic,sleep=time.sleep,on_sample=None):
     require(type(samples) is int and 1<=samples<=360,"bounded sample count required")
+    check=getattr(t,"check_continuity",lambda:None)
     for index in range(samples):
+        check()
         require(t.armed,"monitor lease no longer active")
         start=clock()
         snapshot=collector(hwinfo_gadget=True,lhm_url=None,read_keyboard=False,
                            cpu_sample_interval=.25 if index==0 else None)
+        check()
+        require(t.armed,"monitor lease expired during collection")
         seq=t.send_snapshot(snapshot)
         status=t.wait_for_frame(seq,max_checks=8,interval=.10)
         require(status is not None and status.confirms_dma_for(seq),"DMA completion missing; stop")
+        check()
         if on_sample:on_sample(index,seq,status)
         if index+1<samples:sleep(max(0.,5.-(clock()-start)))
 
@@ -300,12 +348,14 @@ def main(argv=None):
             idle=False
         _run(t,collect_snapshot,samples=a.samples,sleep=paced_sleep,
              on_sample=lambda i,s,v: print(json.dumps({"sample":i,"sequence":s,"dma_completed":True}),flush=True))
-        completed=True
+        t.check_continuity()
         t.exit_monitor()
         return 0
     except KeyboardInterrupt:
         if t is not None and idle and t.armed:
-            try:t.exit_monitor()
+            try:
+                t.check_continuity()
+                t.exit_monitor()
             except Exception:pass
         print("Interrupted; closed without replay. Native stale timeout may restore display.",file=sys.stderr)
         return 130

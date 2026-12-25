@@ -1,0 +1,18 @@
+{
+  "manifest": {
+    "text_bytes": 23144,
+    "bss_bytes": 3240,
+    "model_sha256": "bdfc957a304b67744c90d5f1b50ced886d8029e8120d4c79ce14cd87c018d0fb",
+    "elf_sha256": "ea420e42a373e87108f8ead60dbaba211dfc58c7ebf7097a08bc228a8034194e"
+  },
+  "storage_guard_exact_cat_s1": true,
+  "native_page_and_dma_gate": true,
+  "concurrent_monitor_and_native_selection_blocked": true,
+  "fixed_two_files_full_data_delegated": 2755,
+  "stock_directory_query_after_verified": true,
+  "strict_failure_cases": 11,
+  "abort_remains_locked_until_external_reinitialization": true,
+  "ram_canaries": true,
+  "stock_FAT_boundary_synthetic": true,
+  "physical_io": false
+}
