@@ -1,6 +1,6 @@
 # IPS monitoring model (offline only)
 
-> Historical model/preflight stage. The current single-device V3 experimental evidence and unresolved issues are recorded in [hardware validation](v3-hardware-validation.md). Public hardware output remains disabled.
+> Historical model/preflight stage. The historical V3 evidence is recorded in [V3 hardware validation](v3-hardware-validation.md). See [4D5A](4d5a-handoff.md) for the current single-device milestone. Public V4 hardware output remains gated.
 
 Status, 2026-12-25: **software candidate modeled, physical flash blocked**. Do not load the model image with WOBHub, enter IAP, send test HID packets or install it. The repository ships only source, reproducible tests and evidence, not original manufacturer firmware, patched firmware, ELF or a release image. Existing host preview and passive keyboard battery reads remain available.
 

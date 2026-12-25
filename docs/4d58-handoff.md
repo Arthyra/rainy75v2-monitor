@@ -1,9 +1,9 @@
 # Experimental V4 4D58 continuation (2026-12-25)
 
-**No physical installation claim.** The known installed keyboard remains
-historical V3. The existing 4D57 offline candidate and original stock/V3
-rollback evidence are preserved. 4D58 is the preferred next *candidate*,
-not a deployed firmware. Main 0.89 and receiver 0.67 are not modified.
+**Historical development stage.** 4D58 was later installed and verified on the
+developer keyboard; native pages and Fn controls were confirmed. It has since
+been superseded by [4D5A](4d5a-handoff.md). The 4D57 candidate and stock/V3
+rollback evidence are preserved. Main 0.89 and receiver 0.67 are not modified.
 
 ## What changed
 

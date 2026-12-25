@@ -1,5 +1,6 @@
-# 4D59 offline native page/DMA correction
-Installed device is still the verified 4D58; no physical 4D59 activation.
+# Historical 4D59 native page/DMA correction
+4D59 was subsequently installed and verified on the developer keyboard;
+native woodfish was observed. It is now superseded by [4D5A](4d5a-handoff.md).
 Actual 4D58: 8721 write ACKs, 9655 verify ACKs twice, ordinary USB identity returned.
 Owner confirmed original rain cloud/woodfish/Fn/on/off. Subsequent read-only
 capacity ID11 returned BUSY/11 on both native views. No CAT/S1 write.

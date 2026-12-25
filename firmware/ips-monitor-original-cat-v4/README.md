@@ -1,8 +1,8 @@
 # Experimental V4 exact original cat / V3 monitor coexistence
 
-**Offline validation only. Do not flash this candidate or use it with the current public V3 runtime.**
+**Historical base source and offline builds (4D56).** Current installed V4 is 4D5A, with single-device physical cat, stock pages, monitor and Fn acceptance. See [current V4 evidence](../../docs/4d5a-handoff.md) and [handoff](../../docs/AGENT-HANDOFF.md). This base-directory build is not 4D5A and must not be flashed as such.
 
-Current source adds the [graphic dashboard D bars (provisional default) / C rings (separate compile-time build)](../../docs/minimal-dashboard.md). The older detailed V4 model tested at e5bd4b8 is a historical baseline below, not the current minimal model hash. The existing V3 (A7/4D54) remains the only single-device, optically verified firmware. This independent source-only model uses the same stock IPS 0.02 baseline, a new capability A7/4D56 and explicit existing monitor ENTER/EXIT semantics. No original main 0.89 / receiver changes, installer, hardware commands, vendor firmware, private assets or derived firmware image are supplied. No automatic downloading.
+Current source adds the [graphic dashboard D bars (provisional default) / C rings (separate compile-time build)](../../docs/minimal-dashboard.md). The older detailed V4 model tested at e5bd4b8 is a historical baseline below, not the current minimal model hash. Historical V3 (A7/4D54) was the single-device baseline at that stage; the later 4D5A milestone supersedes it. This independent source-only model uses the same stock IPS 0.02 baseline, a new capability A7/4D56 and explicit existing monitor ENTER/EXIT semantics. No original main 0.89 / receiver changes, installer, hardware commands, vendor firmware, private assets or derived firmware image are supplied. No automatic downloading.
 
 ## What was reused
 
@@ -10,7 +10,7 @@ The original MIT program at [Toooooooday ca064806](https://github.com/Toooooooda
 
 The display uses the marked S1 GIF plus matched local CAT.BIN only when both validate. The monitor remains standalone, needs no wallpaper, and retains its own explicit lease. The cat renderer detaches and frees caches on switching away; each owner waits for LCD DMA completion. The original local key/card and eight-entry history are volatile on-screen state only, wiped on exit. No PC key hook, raw-key status query, logs, upload or persistence. Missing/corrupt assets are not replaced with fake art. A mid-render file error drops ownership and returns to stock mode. Real hardware performance of the file I/O and allocator is not established by the model.
 
-## Offline reconstruction
+## Historical base-model offline reconstruction
 
 1. Follow [private original asset preparation](ORIGINAL-CAT-IMPORT.md). Also generate the two original program-cell headers, `cache_font.h` and `ui_assets.h`, into that same **private** original pack directory: using the exact upstream tools and Python/Pillow versions from that guide, call `from assets import ROOT, generate; generate(ROOT/'profiles/keys.json','pink',out/'upstream-art',out)`. This creates additional upstream output in the private directory; none of it goes into the source tree. The generated asset importer separately emits `cat_external.h` and matching CAT.BIN to another private location.
 2. Use exact operator-supplied original IPS 0.02 APP SHA-256 `32defab7902e57eb972a577fc6cbf3a7e57bc772d59b99f11038370412b77f41`. No bundled input and no substitute. Reproduce with official LLVM Clang/LLD 19.1.7, from this directory, with paths adjusted to your private files. The linker strictly limits code and state to their existing verified reservations.
