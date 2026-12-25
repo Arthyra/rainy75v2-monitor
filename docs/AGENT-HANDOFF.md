@@ -1,9 +1,25 @@
 # Agent handoff / 开发交接
 
 **先读此文，再读具体实验文档。最后一次功能基线：2026-12-25，
-`2e7debeafb0d6619fd60b6b3c658827cc869275b`（`experimental/bongocat-v4`）。**
+`b8085c589356783753779775891f44c3af179783`（`experimental/bongocat-v4`）。**
 本文件是工程状态快照，不是刷机许可；如分支已有更新，先核对实际 HEAD、差异及测试。
 正式 `main` 基线 `fddb8baf94f97833ea5b36b98a167d50e783e3ec` 保持不变。
+
+## Current commissioning status (supersedes historical snapshots below)
+
+**4D5A is the installed IPS firmware**, not V3 or 4D57/4D58/4D59.
+See [4D5A handoff](4d5a-handoff.md) for the exact model, real block verification,
+normal USB return and physical capacity (3704 KiB; 636 KiB required).
+The original raincloud/woodfish/Fn controls were confirmed on 4D58 and woodfish
+on 4D59. Do not claim current 4D5A optical or live telemetry verification solely
+from firmware verification. No main controller or receiver image was programmed.
+After the earlier incomplete transfer was safely cleaned up, the authorized
+2026-12-26 retry completed all 2,755 packets, device-side integrity checks,
+final directory validation and release. Original S1.BIN is preserved.
+Operator confirmed the physical BongoCat scene and typing response on 2026-12-26.
+All Fn transitions and current live monitor acceptance remain pending.
+The public GUI/host remain gated; no automatic physical storage/monitor action.
+The historical entries below describe earlier iterations only.
 
 ## 1. 项目目标和不可越过的边界
 
@@ -74,3 +90,18 @@ python -m rainy75v2_monitor.monitor_transport_v4_mock --scenario storage
 [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)；固定 [Toooooooday 程序源码 ca064806](https://github.com/Toooooooday/rainy75v2-bongocat-screen/tree/ca064806d38b6af19f1db8bfae9eb1f6c7fdd464) 与 [AZ174 参考 cfb1de5](https://github.com/AZ174/rainy75v2-screen/tree/cfb1de554a2877985bf19e3cff7c6049b1b74c2b)。程序 MIT 与美术许可不同；原版猫只能由操作者合法自备配套资源并私下导入。CAT.BIN/S1.GIF、生成图层/字体像素表、厂商原始或重构固件、差量、用户壁纸/凭据/序列号/设备日志不得提交、打进公开 EXE 或上传公开附件；保留上游代码署名及已明确许可字体 OFL。历史项目中的原厂输入哈希为重现校验，不代表许可或物理身份。私有备份的位置和获取方式由操作者单独提供，不进入 GitHub。
 
 开发在独立实验分支提交可复现源代码，确认当前工作树没有用户未提交修改。保持已验证物理 V3 与主控不动，不合并 main。交付时说明改了什么、测试如何运行、哪些还没做；不用构造已不存在的完成状态。
+
+## 7. 接手进展（2026-12-25，本机；以下全部是离线/模拟证据）
+
+- **分支**：网络恢复后，本机 `experimental/bongocat-v4` 已指向远端真实 HEAD `b8085c5` 并跟踪 origin（tree 与 `handoff-local 9283137` 相同；旧 `178a393` 仍经该分支可达）。本节改动当时**尚未提交**。
+- **Gate 0 复核（离线，通过）**：原厂输入、历史 V3、4D57 候选及重构 ZIP 的 SHA256 与私人交接一致。候选可由原厂输入 + 差量清单逐字节重建；原厂区 45 字节/13 个 hook 均为 Thumb BL 并落入 `0x08080000..0x080857A4`；19 个原生 LVGL 素材逐字节不变。原厂输入按 FF 填充到 507904 B 的 SHA256 `07c743855a1d28611c0fc3f1c4c65d86af0ea767b02049d5f71c91e992c2f8b9` 与社区公开的 `images/restore-screen/rainy75v2-ips-restore.bin`（Toooooooday ca064806 `SHA256SUMS.txt`）相同，可作为原厂 0.02 恢复镜像；它**尚未在本机刷过**，历史 V3 镜像才是本机实际刷过的回滚目标。
+- **4D57 监控适配器（公开源码，未实机）**：`monitor_transport_v457_serial.py` 复用 V3 串行算法，增加 ID7 owner 只读查询。主控 0.89 只缓存最新一条 ACK，两次同形的 owner 应答无法区分，所以 owner 值只在先读到一条 ID5 可见性应答、随后出现 EF 时才采信。原生切页导致的解除按 V3 语义视为“干净解除”（能力协商保持，需显式重新 ENTER）。`v457_runtime.py` 是独立的安装镜像断言与实时入口：默认 dry-run；`--live --read-only` 只读能力与 owner，不 ENTER、不发遥测；监控边界只放行 ID0/1/2/3/4/5/7，存储命令 ID8/9/10 与原厂文件帧一律拒绝。`v3_runtime.py` 只做了行为保持的参数化（描述符读取拆出 `_windows_caps`、边界增加默认为空的额外只读 ID 集合），V3 白名单未变。测试用假总线和假 HID，不连键盘。
+- **私有 4D57 更新器（不在仓库）**：`%LOCALAPPDATA%\Rainy75V2Monitor\offline-ips-preflight-2026-12-25\v457_updater_private.py` 及同目录测试。复用 detector/V2/V3 在本机实际用过的 IAP 辅助函数与 V3 审计；溯源锚定磁盘上的历史同机凭证（按 SHA256 固定，属历史记录而非新凭证），boot 身份须与当时观测值及物理位置一致。`4D57`、`V3_ROLLBACK`、`STOCK_RECOVERY` 三种写入各有独立的显式动作字符串，每种在一个上下文里至多一次；激活另需独立授权，只发一次 END。PnP 查询使用 PowerShell 7。测试用假设备，未连键盘。
+- **仍未完成/未验证**：CAT/S1 存储适配器仍只有 fake-only 版本；真实 E4 时序、FAT 提交、4D57 在实机上的 owner 行为与 Fn 联动均未验证；E2 之后 owner 必须为 monitor 的判定在真机上是否过严未知（过严只会保守停机）。任何刷写、HID 命令、上传、真实会话仍需逐项明确授权。
+- **存储适配器的既定方向（未实现）**：沿用社区 `writeAsset`/`listFiles` 的实证帧格式与顺序（OP 暂停语义由 4D57 的 ID8/ID10 取代），用“前一条应答 sub 不同”的过渡和 4D57 的 ID9 状态回读来确认应答新鲜，替代真实 E4 无法提供的请求 token；LIST 的相邻字之间插入一次 sub 10 头部读取作为屏障。S1 覆盖前仍需操作者自备原壁纸并单独授权。
+
+## 8. Current 4D5A source and validation
+
+- Firmware patches remain versioned: [4D58 capacity](../firmware/ips-monitor-original-cat-v4/capacity-4d58/README.md), 4D59 native/DMA quiescence, and [4D5A raw FAT and commit](4d5a-handoff.md). Apply in order to the exact prior version, not directly onto an arbitrary checkout.
+- The 4D5A host capacity reader and GUI receipt inspection are published as source-only scaffolding, not live access authorization. Separate runtime and transport gates remain closed. Private program/activation receipts and binaries stay local.
+- Host regression: 248 tests + 56 subtests; storage dry-run: 42 tests + 5 subtests. These are not hardware verification.

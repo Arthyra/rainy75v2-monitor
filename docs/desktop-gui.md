@@ -64,3 +64,9 @@ development. The public gated live V3 runtime remains experimental.
 See [monitor lifecycle](monitor-lifecycle.md) for sleep, USB and conflict handling and [portable Windows package](portable.md) for the installation-free build.
 
 The Preview tab additionally exposes an explicitly offline owner/Fn demo from [4D57 host simulation](4d57-host-offline.md). It does not query a device or change actual V3 evidence.
+
+## V4 commissioning view
+
+**Control → V4 / BongoCat** is available even without a keyboard. It explains what is needed on the actual screen and reads only a local, user-selected 4D57, 4D58, 4D59 or 4D5A program-result JSON, without opening, probing or modifying a device. A matching historical report verifies only the reported image, byte count, block counts, and completed pre-activation stage. It does not prove a normal boot, installed artwork, a physical cat page or same-device commissioning. It cannot enable hardware access. Only after independent per-device physical acceptance should a future release allow a live V4 session. The existing V3 action, its own evidence gate and separate confirmation are unchanged.
+
+Check local artwork validates the fixed CAT.BIN and S1.GIF lengths and SHA-256 on the computer. On Windows it defaults to the private handoff asset folder, or use Choose folder. Nothing is copied, uploaded or installed; a similarly named 4358 CAT.BIN is not interchangeable.

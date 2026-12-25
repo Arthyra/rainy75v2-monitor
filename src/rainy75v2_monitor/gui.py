@@ -79,6 +79,8 @@ class App:
         row=tk.Frame(content,bg=PANEL);row.pack(fill="x")
         self.live_button=ttk.Button(row,text="Start monitor…",style="Primary.TButton",command=self._live)
         self.live_button.pack(side="left",fill="x",expand=True)
+        self.v4_button=ttk.Button(row,text="V4 / BongoCat",command=self._v4_readiness)
+        self.v4_button.pack(side="left",padx=(8,0))
         self.stop_button=ttk.Button(row,text="Stop",command=self._stop)
         self.stop_button.pack(side="left",padx=(8,0))
         self._label(content,"Verified V3 USB only · 5 second updates",fg=MUTED,bg=PANEL).pack(anchor="w",pady=(6,12))
@@ -152,6 +154,7 @@ class App:
         busy=c.busy or self.quit_requested
         for b in (self.preview_button,self.demo_button,self.owner_demo_button):
             b.config(state="disabled" if busy else "normal")
+        self.v4_button.config(state="disabled" if busy else "normal")
         self.live_button.config(text=modes.start_text,state="normal" if modes.start_enabled else "disabled")
         self.stop_button.config(text=modes.stop_text,state="normal" if modes.stop_enabled else "disabled")
         self.tray_button.config(state="normal" if sys.platform=="win32" and importlib.util.find_spec("pystray") is not None else "disabled")
@@ -193,6 +196,51 @@ class App:
     def _demo(self):
         try:self.controller.start_demo();self._refresh()
         except Exception as e:messagebox.showerror("Demo",str(e),parent=self.root)
+
+    def _v4_readiness(self):
+        """Inspect one user-selected commissioning record. Never dispatch a device action."""
+        from .v457_readiness import (CAT_REQUIREMENTS, LIVE_BLOCKED, NO_RECORD, inspect_program_result,
+                                     default_asset_directory, inspect_assets, asset_summary)
+        if self.controller.busy or self.quit_requested:
+            return
+        window=tk.Toplevel(self.root)
+        window.title("BongoCat / V4 setup")
+        window.transient(self.root)
+        window.grab_set()
+        body=ttk.Frame(window,padding=18)
+        body.pack(fill="both",expand=True)
+        def label(text,**kwargs):
+            w=ttk.Label(body,text=text,wraplength=420,justify="left",**kwargs)
+            w.pack(anchor="w",fill="x",pady=(0,8))
+            return w
+        label("V4 / BongoCat",font=("Segoe UI",15,"bold"))
+        label(CAT_REQUIREMENTS)
+        ttk.Separator(body).pack(fill="x",pady=(0,10))
+        files=label("Local artwork has not been checked.")
+        def check_files(choose=False):
+            folder=None if choose else default_asset_directory()
+            if folder is None or choose:
+                picked=filedialog.askdirectory(parent=window,title="Folder containing CAT.BIN and S1.GIF")
+                if not picked:return
+                folder=Path(picked)
+            files.config(text=asset_summary(inspect_assets(folder)))
+        actions=ttk.Frame(body)
+        actions.pack(fill="x",pady=(0,10))
+        ttk.Button(actions,text="Check local artwork",command=check_files).pack(side="left")
+        ttk.Button(actions,text="Choose folder...",command=lambda:check_files(True)).pack(side="left",padx=(8,0))
+        status=label(NO_RECORD)
+        def inspect():
+            chosen=filedialog.askopenfilename(parent=window,title="Select the private V4 program result",
+                filetypes=(("4D58 program result","*-4D58-program-result.private.json"),("4D57 program result","*-4D57-program-result.private.json"),("JSON file","*.json")))
+            if not chosen:return
+            try: status.config(text=inspect_program_result(chosen))
+            except (ValueError, OSError, OverflowError, RecursionError):
+                status.config(text="Not a matching complete V4 program result. No device was opened.")
+        ttk.Button(body,text="Inspect program record (offline)",command=inspect).pack(anchor="w")
+        label("Screen free space: not measured. The separate 4D58 candidate adds a read-only FAT query; actual capacity and cluster size remain unknown until that image is accepted on the keyboard.")
+        label(LIVE_BLOCKED)
+        ttk.Button(body,text="Close",command=window.destroy).pack(anchor="e")
+        return window
 
     def _owner_demo(self):
         # Offline-only presentation: never routes to the live controller.

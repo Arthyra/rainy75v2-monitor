@@ -28,6 +28,14 @@ def parse_battery(report: bytes, pid: int) -> dict | None:
             "mode": "USB" if pid == CABLE else "2.4G"}
 
 
+def is_padded_wired_battery_notification(report: bytes) -> bool:
+    """Recognize stock asynchronous BE BB only; never treat it as an E4 ACK."""
+    if len(report) == REPORT and report[0] == 0:
+        report = report[1:]
+    return (len(report) == REPORT - 1 and
+            parse_battery(report, CABLE) is not None and
+            not any(report[report[2]:]))
+
 def _listen_windows(timeout_ms: int) -> dict | None:
     import ctypes as c
     from ctypes import wintypes as w

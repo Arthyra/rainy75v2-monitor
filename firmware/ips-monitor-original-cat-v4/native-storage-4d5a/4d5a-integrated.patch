@@ -1,0 +1,756 @@
+--- a/monitor_ips.c
++++ b/monitor_ips.c
+@@ -12,7 +12,7 @@
+ #define LCD_BUSY U32(0x20001c6c)
+ #define CAP_OP 31u
+ #define CAP_STATUS 0xa7u
+-#define CAP_VALUE 0x4d59u /* offline native quiescence correction and guard diagnostics */
++#define CAP_VALUE 0x4d5au /* offline native quiescence correction and guard diagnostics */
+ #define ENTER_STATUS 0xa8u
+ #define QUEUED 0u
+ #define DONE 1u
+@@ -41,6 +41,9 @@
+  * Timeouts never guess that stock FAT has closed its transaction. */
+ enum { ST_IDLE, ST_PAUSING, ST_READY, ST_WRITING, ST_VERIFY, ST_COMPLETE, ST_FAILED, ST_ABORTED };
+ static volatile uint8_t storage_state,storage_file;
++/* 0 none; 0x80 | expected page while in the approved stock END;
++ * 1+page only once its exact success-path callback has been observed. */
++static volatile uint8_t storage_selector;
+ static uint16_t storage_seq,storage_crc;
+ static uint32_t storage_offset,storage_last;
+ enum { SPACE_NONE, SPACE_QUEUED, SPACE_RUNNING, SPACE_OK, SPACE_FAIL };
+@@ -162,6 +165,17 @@
+         page<=1 && *(volatile uint8_t*)0x2003edb3==0;
+ }
+ static int storage_native_idle(void){return !LCD_BUSY&&storage_native_safe();}
++#define STOCK_CURRENT (*(volatile uint8_t*)0x2003edb2)
++#define STOCK_FADE (*(volatile uint8_t*)0x2003edb3)
++#define STOCK_DESIRED (*(volatile uint8_t*)0x2003edad)
++#define STOCK_SAVED (*(volatile uint8_t*)0x20000c11)
++static int storage_post_end_idle(void){
++ /* Only the real stock successful END owns this suspended surface. Never
++  * accept a generic FF page, arbitrary fade, running DMA or retained GIF. */
++ return storage_selector>=1 && storage_selector<=3 &&
++        STOCK_DESIRED==storage_selector-1 && STOCK_CURRENT==0xff && STOCK_FADE==2 &&
++        !LCD_BUSY && !U32(0x2003ede8) && !STOCK_UPLOAD_ACTIVE && cat_owner_storage_closed();
++}
+ /* The stock 0.02 mounted FAT cache is selected by drive 0 table entry.
+  * f_getfree may otherwise mount or scan media: never allow those branches.
+  * Original disk_status checks physical drive 0 and device size != 0.
+@@ -196,23 +210,143 @@
+  *cluster_kib=sc*4u;
+  return free*(*cluster_kib);
+ }
+-static void space_fail(unsigned reason){space_kib=space_cluster_kib=0;space_error=reason;barrier();space_state=SPACE_FAIL;}
++/* Stock 0.02 disk_read(0,buf,lba,1) is a direct 4096-byte QSPI read.
++ * No FatFs API, stock window, ioctl, registration, mount, format or write.
++ * disk_read masks the raw timeout: also reject the driver's sticky error byte.
++ * Keep the stock mounted-cache fast path; unknown cache is never changed. */
++typedef struct {unsigned fs,bytes,vol,first,data,sz,n,free,root,sc,id;uint8_t type,copies;} fat_key_t;
++static fat_key_t fat_key;
++static uint8_t *fat_work;
++static unsigned fat_base,fat_len,fat_cluster,fat_count,fat_pos,fat_entry,fat_sum,fat_acc,fat_bits,fat_root;
++static uint8_t fat_type,fat_copies,fat_media,fat_raw;
++#define FAT_RD8(a) (*(volatile uint8_t *)(uintptr_t)(a))
++static int fat_capture(fat_key_t *k){
++ k->fs=U32(0x2004cb58u);k->bytes=U32(0x20001c54u);k->type=0;
++ if(!k->bytes||(k->bytes&4095u)||FAT_RD8(0x20001c5du))return 0;
++ unsigned f=k->fs;
++ if(!f)return 1;
++ if(!ram_pointer(f,0x1030u)||FAT_RD8(f+4u))return 0; /* unsynced FAT window */
++ k->type=FAT_RD8(f);if(!k->type)return 1;
++ if(k->type>3||FAT_RD8(f+1u))return 0;
++ k->copies=FAT_RD8(f+3u);k->id=U16(f+6u);k->sc=U16(f+10u);
++ k->free=U32(f+16u);k->n=U32(f+20u);k->sz=U32(f+24u);
++ k->vol=U32(f+32u);k->first=U32(f+36u);k->root=U32(f+40u);k->data=U32(f+44u);
++ return 1;
++}
++static int fat_same(void){
++ fat_key_t b;if(!fat_capture(&b)||b.fs!=fat_key.fs||b.bytes!=fat_key.bytes||b.type!=fat_key.type)return 0;
++ return !b.type||(b.copies==fat_key.copies&&b.id==fat_key.id&&b.sc==fat_key.sc&&
++  b.free==fat_key.free&&b.n==fat_key.n&&b.sz==fat_key.sz&&b.vol==fat_key.vol&&
++  b.first==fat_key.first&&b.root==fat_key.root&&b.data==fat_key.data);
++}
++static int fat_read(unsigned lba,uint8_t *p,unsigned salt){
++ /* The stock QSPI command uses a three-byte address. Never wrap it. */
++ if(lba>=4096u||lba>=fat_key.bytes/4096u||FAT_RD8(0x20001c5du))return 0;
++ for(unsigned i=0;i<4096;i++)p[i]=(uint8_t)(i+salt);
++ return !((int(*)(unsigned,void*,unsigned,unsigned))0x0803f795u)(0,p,lba,1)&&!FAT_RD8(0x20001c5du);
++}
++/* A full pair of independently poisoned buffers ensures a silent partial/no-op
++ * read does not turn leftover RAM into apparent free clusters. For mirrored
++ * FATs compare the corresponding sector across both copies instead. */
++static int fat_pair(unsigned a,unsigned b){
++ if(!fat_read(a,fat_work,0x55)||!fat_read(b,fat_work+4096,0xaa))return 0;
++ for(unsigned i=0;i<4096;i++)if(fat_work[i]!=fat_work[4096+i])return 0;
++ return 1;
++}
++static int fat_boot(unsigned base,unsigned limit){
++ const uint8_t *b=fat_work;
++ if(b[510]!=0x55||b[511]!=0xaa||!(b[0]==0xe9||(b[0]==0xeb&&b[2]==0x90))||rd16(b+11)!=4096)return 0;
++ unsigned sc=b[13],res=rd16(b+14),copies=b[16],roots=rd16(b+17);
++ unsigned t16=rd16(b+19),t32=rd32(b+32),total=t16?t16:t32;
++ unsigned f16=rd16(b+22),len=f16?f16:rd32(b+36);
++ if(!sc||sc>128||(sc&(sc-1))||!res||(copies!=1&&copies!=2)||(roots&127u)||
++    !total||(t16&&t32)||total>limit||res>=total||!len||len>(total-res)/copies||
++    (b[21]!=0xf0&&b[21]<0xf8))return 0;
++ unsigned dirbase=res+len*copies,dirlen=roots/128u;
++ if(dirlen>=total-dirbase)return 0;
++ unsigned data=dirbase+dirlen,n=(total-data)/sc;
++ unsigned type=n<4085u?1:n<65525u?2:3;
++ /* Never guess at the boundary where exact stock's type threshold differs. */
++ if(!n||(n>=4085u&&n<4086u)||(n>=65525u&&n<65526u))return 0;
++ unsigned width=type==1?12:type==2?16:32;
++ if((n+2u)*width>len*32768ull)return 0;
++ unsigned root=base+dirbase;
++ if(type==3){root=rd32(b+44);if(f16||roots||rd16(b+40)||rd16(b+42)||root<2||root>=n+2)return 0;}
++ else if(!f16||!roots)return 0;
++ if(fat_key.type&&(fat_key.type!=type||fat_key.vol!=base||fat_key.first!=base+res||
++     fat_key.data!=base+data||fat_key.root!=root||fat_key.n!=n+2u||fat_key.sc!=sc||
++     fat_key.sz!=len||fat_key.copies!=copies))return 0;
++ fat_base=base+res;fat_len=len;fat_count=n+2;fat_cluster=sc*4;
++ fat_root=type==3?root:0;fat_type=type;fat_copies=copies;fat_media=b[21];fat_pos=fat_entry=fat_sum=fat_acc=fat_bits=0;
++ return 1;
++}
++static int fat_start(void){
++ if(!fat_capture(&fat_key))return 0;
++ /* Returned block is only used after RAM/alignment/non-overlap checks.
++  * An invalid address cannot safely be handed back to the stock allocator. */
++ uint32_t work=(uint32_t)(uintptr_t)((void *(*)(unsigned))0x08025c09u)(8192);
++ if(!ram_pointer(work,8192u))return 0;
++ if(fat_key.fs&&work<fat_key.fs+0x1030u&&fat_key.fs<work+8192u)return 0;
++ fat_work=(uint8_t *)(uintptr_t)work;
++ unsigned cap=fat_key.bytes/4096,base=fat_key.type?fat_key.vol:0;
++ if(base>=cap||!fat_pair(base,base))return 0;
++ if(fat_boot(base,cap-base))return 1;
++ if(fat_key.type||fat_work[510]!=0x55||fat_work[511]!=0xaa)return 0;
++ /* Unmounted media: support one unambiguous primary FAT partition only. */
++ unsigned size=0;
++ for(unsigned i=0;i<4;i++){
++  const uint8_t *p=fat_work+446+16*i;unsigned t=p[4],start=rd32(p+8),num=rd32(p+12);
++  if(!t&&!start&&!num)continue;
++  if(size||(p[0]&&p[0]!=128)||!(t==1||t==4||t==6||t==11||t==12||t==14)||
++     !start||start>=cap||!num||num>cap-start)return 0;
++  base=start;size=num;
++ }
++ return size&&fat_pair(base,base)&&fat_boot(base,size);
++}
++/* Process one sector pair per main-loop tick. The packed FAT12 bit reservoir
++ * survives boundaries. The FAT32 high nibble is reserved, not allocation. */
++static int fat_step(void){
++ unsigned a=fat_base+fat_pos;
++ if(fat_pos>=fat_len||!fat_pair(a,fat_copies==2?a+fat_len:a))return -1;
++ unsigned w=fat_type==1?12:fat_type==2?16:32,mask=fat_type==1?0xfff:fat_type==2?0xffff:0xfffffff;
++ for(unsigned j=0;j<4096&&fat_entry<fat_count;j++){
++  fat_acc|=(unsigned)fat_work[j]<<fat_bits;fat_bits+=8;
++  if(fat_bits<w)continue;
++  unsigned v=fat_acc&mask;fat_bits-=w;fat_acc=w==32?0:fat_acc>>w;
++  if(!fat_entry){if(v!=((mask&~255u)|fat_media))return -1;}
++  else if(fat_entry==1){if(v!=mask)return -1;} /* reject dirty/error volume */
++  else if(!v){if(fat_entry==fat_root)return -1;fat_sum++;}
++  else if(v<2u||(v>=fat_count&&v<mask-15u))return -1;
++  fat_entry++;
++ }
++ fat_pos++;return fat_entry==fat_count?1:0;
++}
++static void fat_release(void){if(fat_work){((void(*)(void*))0x0802ab35u)(fat_work);fat_work=0;}}
++static void space_fail(unsigned reason){fat_release();fat_raw=0;space_kib=space_cluster_kib=0;space_error=reason;barrier();space_state=SPACE_FAIL;}
+ static void space_invalidate(void){if(space_state==SPACE_OK)space_fail(4);}
+ static void space_worker(uint32_t now){
+- if(space_state!=SPACE_QUEUED)return;
++ if(space_state!=SPACE_QUEUED&&space_state!=SPACE_RUNNING)return;
+  /* The GUI and new drawing are already paused by the owner lock; don't
+   * render or touch FAT while the previous physical transfer is in flight. */
+  if(!space_safe()){space_fail(1);return;}
+  if(LCD_BUSY){if((uint32_t)(now-space_queued_at)>=SPACE_DMA_TIMEOUT)space_fail(5);return;}
+- space_state=SPACE_RUNNING;
++ if(space_state==SPACE_RUNNING){
++  if(!space_idle()||!fat_same()||(uint32_t)(now-space_queued_at)>5000u){space_fail(3);return;}
++  int r=fat_step();if(!r)return;
++  if(r<0||!fat_sum||fat_sum>65535u/fat_cluster||!space_idle()||!fat_same()){space_fail(2);return;}
++  fat_release();space_kib=fat_sum*fat_cluster;space_cluster_kib=fat_cluster;
++  fat_raw=1;space_error=0;barrier();space_state=SPACE_OK;return;
++ }
++ fat_raw=0;space_state=SPACE_RUNNING;
+  if(!space_idle()){space_fail(1);return;}
+  unsigned unit=0,expected=space_cache(&unit);
+- if(!expected){space_fail(2);return;}
++ if(!expected){if(!fat_start())space_fail(2);return;}
+  /* Calls precisely the stock original helper, not its legacy mutating BEGIN.
+   * Cache checks guarantee no mount/scan or arithmetic wrap on this path. */
++ if(!fat_capture(&fat_key)){space_fail(2);return;}
+  unsigned value=((unsigned(*)(void))0x080594c1u)();
+  unsigned after_unit=0,after=space_cache(&after_unit);
+- if(!space_idle()||value!=expected||after!=expected||after_unit!=unit){space_fail(3);return;}
++ if(!space_idle()||!fat_same()||value!=expected||after!=expected||after_unit!=unit){space_fail(3);return;}
+  space_kib=value;space_cluster_kib=unit;space_error=0;barrier();space_state=SPACE_OK;
+ }
+ static int space_snapshot_ok(void){
+@@ -220,7 +354,7 @@
+  unsigned unit=0;
+  /* Normal native rendering after measurement does not alter FAT cache.
+   * Explicit page/media/monitor commands invalidate via existing hooks. */
+- if(!space_safe()||space_cache(&unit)!=space_kib||unit!=space_cluster_kib){space_fail(4);return 0;}
++ if(!space_safe()||!fat_same()||(!fat_raw&&(space_cache(&unit)!=space_kib||unit!=space_cluster_kib))){space_fail(4);return 0;}
+  return 1;
+ }
+ static void storage_fail(void){storage_state=ST_FAILED;}
+@@ -233,7 +367,7 @@
+  }
+  if(storage_state==ST_VERIFY){
+   if(STOCK_UPLOAD_ACTIVE){storage_fail();return;}
+-  if(!storage_native_idle()){if((uint32_t)(now-storage_last)>=STORAGE_TIMEOUT)storage_fail();return;}
++  if(!storage_post_end_idle()){if((uint32_t)(now-storage_last)>=STORAGE_TIMEOUT)storage_fail();return;}
+   unsigned i=storage_file;
+   if(!cat_owner_verify_file(asset_paths[i],asset_sizes[i],asset_crc32[i])){storage_fail();return;}
+   storage_file++;
+@@ -255,7 +389,7 @@
+   return 0; /* original stock abort; ACK is stock, not a fabricated success */
+  }
+  if(LCD_BUSY){ack(BUSY,0);return 1;}
+- if((storage_state==ST_READY&&(!storage_native_idle()||STOCK_UPLOAD_ACTIVE))||(storage_state==ST_WRITING&&!STOCK_UPLOAD_ACTIVE)){storage_fail();ack(BUSY,0);return 1;}
++ if((storage_state==ST_READY&&(!(storage_file?storage_post_end_idle():storage_native_idle())||STOCK_UPLOAD_ACTIVE))||(storage_state==ST_WRITING&&!STOCK_UPLOAD_ACTIVE)){storage_fail();ack(BUSY,0);return 1;}
+  if(storage_state==ST_ABORTED){ack(BUSY,0);return 1;}
+  if(!valid_outer(p,n)||storage_file>=2){storage_fail();ack(FORMAT,0);return 1;}
+  unsigned i=storage_file;
+@@ -269,7 +403,8 @@
+   if(want&&n==11u+want){storage_crc=crc16_from(storage_crc,p+8,want);storage_offset+=want;storage_seq++;storage_last=now_ms();return 0;}
+  }else if(sub==3&&storage_state==ST_WRITING&&n==13&&!p[4]&&!p[5]&&!p[6]&&
+    storage_offset==asset_sizes[i]&&rd16(p+8)==asset_crcs[i]&&storage_crc==asset_crcs[i]){
+-  storage_state=ST_VERIFY;storage_last=now_ms();return 0;
++  if(!i && STOCK_SAVED>1){storage_fail();ack(BUSY,0);return 1;}
++  storage_selector=0x80u|(i?2u:STOCK_SAVED);storage_state=ST_VERIFY;storage_last=now_ms();return 0;
+  }
+  storage_fail();ack(FORMAT,0);return 1;
+ }
+@@ -290,7 +425,7 @@
+     * the native upload state changed as expected; readback and external ACK
+     * are still required. Stock BEGIN temporarily tears down native page. */
+    if((p[3]==1&&storage_state==ST_WRITING&&!STOCK_UPLOAD_ACTIVE)||
+-      (p[3]==3&&storage_state==ST_VERIFY&&STOCK_UPLOAD_ACTIVE))storage_fail();
++      (p[3]==3&&storage_state==ST_VERIFY&&(STOCK_UPLOAD_ACTIVE||storage_selector>=0x80u)))storage_fail();
+    return;
+   }
+   if(p[3]==1&&n==28&&valid_outer(p,n)){
+@@ -330,13 +465,25 @@
+  if(id==8&&n==11){
+   space_invalidate();
+   if(!space_safe()){ack(BUSY,8);return;}
+-  storage_state=ST_PAUSING;storage_file=0;storage_last=now_ms();ack(QUEUED,8);return;
++  storage_selector=0;storage_state=ST_PAUSING;storage_file=0;storage_last=now_ms();ack(QUEUED,8);return;
+  }
+  /* Resume only after exact two on-disk CRCs, or after explicit stock abort
+   * then operator-directed recovery. Failure/timeouts never resume themselves.
+   * Aborted state deliberately remains locked until reboot/recovery; no proof
+   * of stock FAT abort result can be inferred inside this hook. */
+- if(id==10&&n==11&&storage_state==ST_COMPLETE&&storage_native_idle()){storage_state=ST_IDLE;ack(DONE,10);return;}
++ if(id==10&&n==11&&storage_state==ST_COMPLETE&&storage_file==2&&storage_selector==3&&storage_post_end_idle()){
++  /* Both files independently verified. Stock suppressed its own selection
++   * while FAT was locked; replay it once on its ordinary dispatcher path.
++   * Leave the actual stock fade timer alone; its phase 2 needs no selector. */
++  storage_selector=0;storage_state=ST_IDLE;barrier();
++  ((void(*)(uint32_t))0x0805a8f5u)(2);
++  if(!cat_owner_marked()){
++   /* Files committed but native failed to load the expected marker. Never
++    * report success or re-flash; return to a safe native page after DMA. */
++   pending_page=1;barrier();page_pending=1;ack(FORMAT,10);return;
++  }
++  ack(DONE,10);return;
++ }
+  if(storage_state){ack(BUSY,id);return;}
+ 
+  if(id==2&&n==11){if(!exit_requested)exit_requested=1;armed=0;enter_requested=0;pending_ready=0;ack(DONE,2);return;}
+@@ -378,13 +525,26 @@
+ }
+ /* Native page selection outside the application upload UART path.
+  * If selector falls back to the same page, current root still needs repaint. */
+-void rainy_hook_select_mode(uint32_t page){
+- if(storage_state||space_locked())return;
++__attribute__((used,noinline)) static void select_with_origin(uint32_t page,const uint32_t *frame){
++ if(storage_state){
++  /* Hash-pinned 0.02: 805acd6 and 805adba each save {r4,r5,lr} and
++   * reserve 4 bytes. Only 8059e68 (END success) -> 805adda -> 805ad30.
++   * User Fn (immediate OR deferred), abort, failed END cannot mint a token. */
++  if(frame && storage_state==ST_VERIFY && page<=2 && storage_selector==(0x80u|page) &&
++     frame[3]==0x0805addfu && frame[7]==0x08059e6du && !STOCK_UPLOAD_ACTIVE &&
++     STOCK_CURRENT==0xff && !STOCK_FADE && !U32(0x2003ede8) && STOCK_DESIRED==page)
++   storage_selector=(uint8_t)(page+1);
++  return;
++ }
++ if(space_locked())return;
+  space_invalidate();
+  if(armed||enter_requested||overlay_drawn)request_native_exit();
+  if(cat_owner_active()&&LCD_BUSY){pending_page=page;barrier();page_pending=1;return;}
+  cat_owner_pause();
+  ((void(*)(uint32_t))0x0805a8f5u)(page);
++}
++__attribute__((naked)) void rainy_hook_select_mode(uint32_t page __attribute__((unused))){
++ __asm__ volatile("mov r1, sp\n b select_with_origin");
+ }
+ /* BE17 immediately commands stock fade, then the misc worker selects
+  * at 0x0805b064; both routes use the same native ownership boundary.
+@@ -399,7 +559,7 @@
+  if(cat_owner_active()&&!LCD_BUSY&&*(volatile uint8_t*)0x2003edb3==1&&
+     *(volatile uint8_t*)0x2003edb7!=2u)cat_owner_pause();
+ }
+-void rainy_hook_delayed_select_mode(uint32_t page){rainy_hook_select_mode(page);}
++void rainy_hook_delayed_select_mode(uint32_t page){select_with_origin(page,0);}
+ void rainy_hook_cached_draw(uint16_t x,uint16_t y,uint16_t w,uint16_t h,const uint8_t *p){
+  if(storage_state||space_locked()||active_overlay()||cat_owner_active())return; /* both native direct wallpaper call sites */
+  original_draw(x,y,w,h,p);
+--- a/test_capacity_arm.py
++++ b/test_capacity_arm.py
+@@ -4,7 +4,7 @@
+ import argparse,json
+ from pathlib import Path
+ from unicorn import UC_HOOK_CODE,UC_HOOK_MEM_WRITE
+-from unicorn.arm_const import UC_ARM_REG_SP
++from unicorn.arm_const import UC_ARM_REG_SP,UC_ARM_REG_PC,UC_ARM_REG_LR
+ from test_storage_guard_arm import StorageModel
+ from test_v4_full_model import build
+ 
+@@ -24,7 +24,11 @@
+   for at in (0x0803d9b8,0x0803dc40,0x0803f774,0x0803f794,0x0803f7bc):
+    self.u.hook_add(UC_HOOK_CODE,self.forbidden,begin=at,end=at)
+   self.u.hook_add(UC_HOOK_MEM_WRITE,self.track_writes)
++  self.u.hook_add(UC_HOOK_CODE,self.raw_read,begin=0x0803b628,end=0x0803b628)
+   self.native()
++ def raw_read(self,u,at,sz,_):
++  # Default synthetic backend has no medium. Stock records QSPI timeout.
++  self.put(0x20001c5d,1,1);u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR))
+  def track(self,u,at,sz,_):
+   if at==HELPER:self.helper_active=True
+   if at in (HELPER,GETFREE):self.called.append(at)
+@@ -52,7 +56,7 @@
+  good=[]
+  for sc,free,total,capacity in [(1,200,1002,0x1000000),(4,200,1002,0x1000000),(8,200,400,0x1000000),(128,20,50,0x4000000),(1,16383,16384+2,0x4000000)]:
+   m=Model(image,files);m.cache(sc=sc,free=free,total=total,capacity=capacity)
+-  assert m.req(0)==(0xa7,0x4d59)
++  assert m.req(0)==(0xa7,0x4d5a)
+   assert m.req(12)==(0xca,0) and m.req(13)==(0xca,0)
+   assert m.query()==(0xc9,free*sc*4)
+   assert m.req(13)==(0xcb,sc*4)
+@@ -76,7 +80,7 @@
+   elif kind=='fade':m.put(0x2003edb3,1,1)
+   elif kind=='gif':m.put(0x2003ede8,0x20006000)
+   elif kind=='upload':m.put(0x20000c10,1,1)
+-  elif kind=='monitor':assert m.req(4,b"\x01\0\0\0")==(0xa8,0x4d59)
++  elif kind=='monitor':assert m.req(4,b"\x01\0\0\0")==(0xa8,0x4d5a)
+   elif kind=='cat':m.select();m.tick(12);assert m.req(7)==(0xef,2)
+   elif kind=='storage':m.pause()
+   assert m.req(11)==(2,11),kind
+--- /dev/null
++++ b/test_capacity_disk_scan_arm.py
+@@ -0,0 +1,142 @@
++"""Stock 0.02 disk_read wrapper executes; only the QSPI media boundary is stubbed.
++No physical device access; sparse synthetic FAT12/16/32 media and immutable inputs."""
++import argparse,struct
++from pathlib import Path
++from unicorn import UC_HOOK_CODE,UC_HOOK_MEM_WRITE
++from unicorn.arm_const import UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_PC,UC_ARM_REG_LR
++from test_capacity_arm import Model,FS,DEVICE,TABLE,HELPER,GETFREE
++from test_v4_full_model import build
++def p16(b,p,v):struct.pack_into('<H',b,p,v)
++def p32(b,p,v):struct.pack_into('<I',b,p,v)
++def volume(kind=1,n=3000,sc=1,base=0,copies=2):
++ w=(0,12,16,32)[kind]; length=((n+2)*w+32767)//32768;res=32 if kind==3 else 1
++ roots=0 if kind==3 else 128;data=res+length*copies+bool(roots);total=data+n*sc
++ b=bytearray(4096);b[:3]=b'\xeb\x58\x90';b[510:512]=b'\x55\xaa';b[21]=0xf8
++ p16(b,11,4096);b[13]=sc;p16(b,14,res);b[16]=copies;p16(b,17,roots)
++ if total<=65535:p16(b,19,total)
++ else:p32(b,32,total)
++ if kind==3:p32(b,36,length);p32(b,44,2)
++ else:p16(b,22,length)
++ table=bytearray(length*4096);mask=(1<<min(w,28))-1
++ # FAT12 entry 2730 spans the 4096-byte boundary. FAT32 free clusters
++ # have a nonzero high nibble; root cluster and a data chain are allocated.
++ free={3,12,99,255,2710,2730,2731,n-1}
++ for i in range(n+2):
++  val=(mask&~255)|248 if i==0 else (0 if i in free else mask)
++  if i==2:val=6
++  if w==12:
++   off=i*3//2;old=int.from_bytes(table[off:off+2],'little')
++   v=(old&15)|(val<<4) if i&1 else (old&0xf000)|val
++   table[off:off+2]=v.to_bytes(2,'little')
++  elif w==16:p16(table,i*2,val)
++  else:p32(table,i*4,val|0xa0000000)
++ disk={base:b}
++ if base:
++  m=bytearray(4096);m[510:512]=b'\x55\xaa';m[450]=(0,1,6,12)[kind];p32(m,454,base);p32(m,458,total);disk[0]=m
++ for j in range(copies*length):disk[base+res+j]=bytearray(table[j%length*4096:(j%length+1)*4096])
++ return dict(disk=disk,kind=kind,sc=sc,copies=copies,n=n+2,sz=length,vol=base,
++             first=base+res,root=2 if kind==3 else base+res+copies*length,
++             data=base+data,bytes=(base+total)*4096,expected=len(free)*sc*4)
++class Raw(Model):
++ def __init__(self,image,g,mounted=True):
++  self.g=g;self.reads=[];self.mode=None;self.wrapper=0;self.invalid_alloc=0
++  super().__init__(image,{})
++  self.put(DEVICE,g['bytes']);self.put(TABLE,FS if mounted else 0)
++  if mounted:
++   self.put(FS,g['kind'],1);self.put(FS+3,g['copies'],1);self.put(FS+6,73,2);self.put(FS+10,g['sc'],2)
++   for off,v in [(16,0xffffffff),(20,g['n']),(24,g['sz']),(32,g['vol']),(36,g['first']),(40,g['root']),(44,g['data'])]:self.put(FS+off,v)
++  for x in (0x0803f794,HELPER,GETFREE,0x0803b92a,0x0803f774,0x0803f7bc,0x080596ac):
++   self.u.hook_add(UC_HOOK_CODE,self.trap,begin=x,end=x)
++  self.u.hook_add(UC_HOOK_MEM_WRITE,self.no_fs_write,begin=FS,end=FS+0x102f)
++ def stub(self,u,at,sz,data):
++  if at==0x08025c08 and self.invalid_alloc:
++   u.reg_write(UC_ARM_REG_R0,self.invalid_alloc);u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR));return
++  return super().stub(u,at,sz,data)
++ def no_fs_write(self,*a):raise AssertionError('modified stock FAT window or cache')
++ def trap(self,u,at,sz,_):
++  if at==0x080596ac and self.mode=='explicit-stock':return
++  assert at==0x0803f794,hex(at);self.wrapper+=1
++ def raw_read(self,u,at,sz,_):
++  dest,off,size=[u.reg_read(x) for x in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2)]
++  assert size==4096 and off%4096==0 and 0<=off<self.g['bytes'] and off<1<<24
++  assert any(a<=dest and dest+size<=a+n for a,n in self.blocks.items())
++  lba=off//4096;self.reads.append(lba);data=self.g['disk'][lba]
++  if self.mode=='timeout':self.put(0x20001c5d,1,1)
++  elif self.mode=='partial':u.mem_write(dest,bytes(data[:100]))
++  elif self.mode!='noop':u.mem_write(dest,bytes(data))
++  u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR))
++ def run(self):
++  assert self.req(11)==(0,11)
++  for _ in range(200):
++   self.tick();status=self.req(12)
++   if status[0]!=0xc8:break
++  assert status[0]!=0xc8 and not self.blocks and self.wrapper==len(self.reads)
++  self.guard();return status
++def test(image):
++ cases=0
++ for kind,n,base,copies,sc,mounted in [(1,3000,0,2,1,True),(1,3000,7,1,2,False),(2,5100,0,2,1,True),(3,65600,0,2,1,True)]:
++  g=volume(kind,n,sc,base,copies);m=Raw(image,g,mounted)
++  assert m.run()==(0xc9,g['expected']),m.reads;assert m.req(13)==(0xcb,sc*4)
++  assert g['first'] in m.reads
++  m.put(0x20001c6c,1);assert m.req(12)==(0xc9,g['expected']);m.finish()
++  if mounted:m.put(FS+6,74,2)
++  else:m.put(TABLE,FS)
++  assert m.req(12)==(0xca,4);cases+=1
++ for cached in (0,0xffffffff,3001,0xabcdef01):
++  g=volume();m=Raw(image,g);m.put(FS+16,cached)
++  assert m.run()==(0xc9,g['expected']) and m.req(13)==(0xcb,4),cached
++  assert m.get(FS+16)==cached and not m.called
++  cases+=1
++ g=volume(3,65600);m=Raw(image,g);m.put(FS+16,16384)
++ assert m.run()==(0xc9,g['expected']) and m.get(FS+16)==16384;cases+=1
++ for fail in ('sector-size','invalid-copy','total-too-large','bad-cluster','bad-reserved','mirrors','no-free','out-of-range-link','truncated-fat','invalid-sig','disk-error','partial','noop','dirty','wrong-data','allocation','alloc-misaligned','alloc-overlap','alloc-outside','sticky-error','no-device','ambiguous-mbr','unaddressable','wrong-root'):
++  g=volume();b=g['disk'][0];m=Raw(image,g)
++  if fail=='sector-size':p16(b,11,512)
++  elif fail=='invalid-copy':b[16]=3
++  elif fail=='total-too-large':p16(b,19,60000)
++  elif fail=='bad-cluster':b[13]=3
++  elif fail=='bad-reserved':g['disk'][1][0]=0
++  elif fail=='mirrors':g['disk'][1+g['sz']][25]^=1
++  elif fail=='no-free':
++   for i in range(1,1+g['sz']*2):g['disk'][i][:]=b'\xff'*4096
++   m.put(FS+16,0)
++   for i in (1,1+g['sz']):g['disk'][i][0]=248
++  elif fail=='out-of-range-link':
++   for i in (1,1+g['sz']):g['disk'][i][3:5]=bytes((0xfa,0x0d)) # FAT12 entry 2=0xdfa, beyond n
++  elif fail=='truncated-fat':p16(b,22,1)
++  elif fail=='invalid-sig':b[511]=0
++  elif fail in ('disk-error','partial','noop'):m.mode={'disk-error':'timeout'}.get(fail,fail)
++  elif fail=='dirty':m.put(FS+4,1,1)
++  elif fail=='wrong-data':m.put(FS+44,123)
++  elif fail=='wrong-root':m.put(FS+40,123)
++  elif fail=='allocation':m.fail_alloc=True
++  elif fail=='alloc-misaligned':m.invalid_alloc=0x20040001
++  elif fail=='alloc-overlap':m.invalid_alloc=FS+4
++  elif fail=='alloc-outside':m.invalid_alloc=0x2005e000
++  elif fail=='sticky-error':m.put(0x20001c5d,1,1)
++  elif fail=='no-device':m.put(DEVICE,0)
++  elif fail=='ambiguous-mbr':
++   g=volume(base=7);m=Raw(image,g,False);g['disk'][0][462:478]=g['disk'][0][446:462]
++  elif fail=='unaddressable':
++   g=volume(base=4096);m=Raw(image,g,False)
++  assert m.run()==(0xca,2),fail;cases+=1
++ for changed in ('upload','epoch','page-command','raw-media-command','timeout'):
++  g=volume();m=Raw(image,g)
++  if changed in ('page-command','raw-media-command'):
++   assert m.run()==(0xc9,g['expected'])
++   if changed=='page-command':m.site('select_mode',0)
++   else:
++    # Disarm our strict test trap: this case deliberately invokes stock here.
++    m.mode='explicit-stock';assert m.legacy(12)
++   assert m.req(12)==(0xca,4)
++  else:
++   assert m.req(11)==(0,11);m.tick();assert m.req(12)==(0xc8,0)
++   if changed=='upload':m.put(0x20000c10,1,1)
++   if changed=='epoch':m.put(FS+6,74,2)
++   if changed=='timeout':m.now+=5001
++   m.tick();assert m.req(12)[0]==0xca
++  assert not m.blocks;cases+=1
++ return cases
++if __name__=='__main__':
++ p=argparse.ArgumentParser();p.add_argument('--stock',type=Path,required=True);p.add_argument('--elf',type=Path,required=True);a=p.parse_args()
++ data,_,_=build(a.stock.read_bytes(),a.elf.read_bytes());print('Read-only FAT ARM scenarios passed:',test(data))
+--- a/test_storage_guard_arm.py
++++ b/test_storage_guard_arm.py
+@@ -1,39 +1,90 @@
+ """Offline ARM ownership/stock FAT boundary test, no actual hardware backend."""
+-import argparse,struct,json,zlib
++import argparse,binascii,struct,json,zlib
+ from pathlib import Path
+ from test_original_cat_model import Model
+-from test_v4_full_model import build,crc,body
++from test_v4_full_model import build,body
++def crc(data):return binascii.crc_hqx(data,0xffff)
+ from unicorn.arm_const import *
++from unicorn import UC_HOOK_CODE
+ class StorageModel(Model):
+  def __init__(self,image,files,**kw):
+   self.files=dict(files);self.tx=None;self.forwarded=[];self.fail_close=False;self.tamper=False
+   super().__init__(image,files.get("CAT.BIN"),**kw)
++  self.unlinks=[];self.stock_acks=[];self.gif_paths=[];self.no_marker=False;self.rename_fail=False
++  self.put(0x20000b04+0x10f,1,1)
++  self.put(self.get(0x0803a298),1,1)
++  self.put(self.get(0x0803b84c)+4,2*1024*1024)
++  # All framing, 8.3 parsing, CRC, chunking, BEGIN, END, rename decisions,
++  # screen teardown and successful END selection run the genuine instructions.
++  # Mock the media, physical LCD/graphics and transport boundaries, not END.
++  for addr in (0x0802cd06,0x0802f8d8,0x08036c64,0x08036c7e,0x0805a544,0x0805b220,
++               0x0805d0e4,0x0805a54c,0x0805a554,0x080594c0,0x0802b0e0,0x0805a75e,0x0805a842,0x0803dd04,
++               0x0803ce38,0x0803e0c8,0x0803d664,0x0805b7f4,0x08033664,0x0805b606):
++   self.u.hook_add(UC_HOOK_CODE,self.stub,begin=addr,end=addr)
++ def name(self,p):return bytes(self.u.mem_read(p,20)).split(b"\0",1)[0].decode('ascii')
+  def stub(self,u,addr,size,data):
+-  if addr==0x0803c804:
+-   name=bytes(u.mem_read(u.reg_read(UC_ARM_REG_R1),12)).split(b"\0")[0].decode()
+-   self.asset=self.files.get(name)
+-  if addr==0x0803d074 and self.fail_close:
+-   u.reg_write(UC_ARM_REG_R0,1);u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR));return
++  r=(UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)
++  a,b,c,d=(u.reg_read(q) for q in r);v=0
+   if addr==0x080596ac:
+-   p=u.reg_read(UC_ARM_REG_R0);n=u.reg_read(UC_ARM_REG_R1);b=bytes(u.mem_read(p,n));sub=b[3]
+-   self.forwarded.append(sub)
+-   # Model boundary, not asserted real stock filesystem implementation.
+-   if sub==1 and n==28:
+-    name=b[8:16].decode().strip()+"."+b[16:19].decode();self.tx=[name,bytearray()];self.put(0x20000c10,1,1);self.put(0x2003edb2,0,1)
+-   elif sub==2 and self.tx:self.tx[1].extend(b[8:-3])
+-   elif sub==3 and self.tx:
+-    name,blob=self.tx;self.files[name]=bytes(blob)
+-    if self.tamper:self.files[name]=bytes([blob[0]^1])+bytes(blob[1:])
+-    self.tx=None;self.put(0x20000c10,0,1);self.put(0x2003edb2,1,1)
+-   elif sub==4:self.tx=None;self.put(0x20000c10,0,1);self.put(0x2003edb2,1,1)
+-  return super().stub(u,addr,size,data)
++   self.stock+=1;sub=bytes(u.mem_read(a,b))[3];self.forwarded.append(sub)
++   if sub in (1,2,3):return # EXECUTE stock, not a return-to-caller mock!
++   # Directory/ABORT are separate commands; no synthetic successful commit.
++   if sub==4:self.put(0x20000c10,0,1)
++  elif addr==0x080594c0:
++   if u.reg_read(UC_ARM_REG_LR) not in (0x080598cd,0x080599a7,0x08059a3f):return
++   v=1600 # only stub its calls FROM stock BEGIN; capacity tests run original helper
++  elif addr==0x0803dd04:
++   name=self.name(a);self.unlinks.append(name)
++   if name in self.files:del self.files[name]
++   else:v=4
++  elif addr==0x0803e0c8:
++   src,dst=self.name(a),self.name(b)
++   if self.rename_fail or src not in self.files or dst in self.files:v=1
++   else:self.files[dst]=bytes(self.files.pop(src))
++  elif addr==0x0803d664:
++   name=self.name(a)
++   if name in self.files:self.put(b,len(self.files[name]))
++   else:v=4
++  elif addr==0x0803c804 and c==10:
++   assert self.name(b)=="TMP.IMG";self.files["TMP.IMG"]=bytearray()
++  elif addr==0x0803ce38:
++   assert a==0x20000b04+0x124 and c<=4096
++   self.files["TMP.IMG"].extend(u.mem_read(b,c));self.put(d,c)
++  elif addr==0x0803d074 and self.fail_close:v=1
++  elif addr==0x0805b606:
++   self.stock_acks.append(bytes(u.mem_read(a,b)))
++  elif addr==0x0802cd06:v=0x2000a800 # mock graphics root
++  elif addr==0x0805a544:self.put(a+8,0x50000);self.put(a+12,0x50000)
++  elif addr==0x0805d0e4:
++   path=self.name(a);self.gif_paths.append(path)
++   assert path=='S:S1.GIF'
++   gif=self.files[path[2:]];assert gif[:3]==b'GIF' and gif[10]&0x80
++   # Only the decoder internals are mocked; populate immutable palette from
++   # the actual on-disk GIF, rather than forging a known-good signature.
++   self.u.mem_write(self.obj+0x340,gif[13:13+768])
++   self.u.mem_write(self.obj+0x1c,gif[6:10]);self.put(self.obj+0x658,self.pix)
++   self.put(self.obj+0x65c,self.pix+110080);self.put(self.obj+0x33c,256)
++   if self.no_marker:self.put(self.obj+0x340+750,0,1)
++   v=self.obj
++  elif addr==0x0805a54c:v=1
++  elif addr==0x0803ccc8 and a<0x20010000:
++   assert b<0x20010000 and c==10 and self.asset is not None
++   u.mem_write(b,self.asset[:c]);self.put(d,c)
++  elif addr in (0x0802f8d8,0x08036c64,0x08036c7e,0x0805b220,0x0805a554,0x0802b0e0,0x0805a75e,0x0805a842,0x0805b7f4,0x08033664):pass
++  elif addr==0x0805a8f4 and a==2 and self.files.get("S1.GIF"):
++   self.pages.append(a);return # REAL descriptor / GIF-first lookup / layout / draw
++
++  else:
++   if addr==0x0803c804:self.asset=self.files.get(self.name(b))
++   return super().stub(u,addr,size,data)
++  u.reg_write(UC_ARM_REG_R0,v);u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR))
+  def legacy(self,sub,seq=0,payload=b'',bad_checksum=False):
+   b=bytes((0xbe,0x1a,11+len(payload),sub,seq&255,seq>>8,0,0))+payload
+   b+=struct.pack("<H",(sum(b[3:])+bad_checksum)&65535)+b"\xed"
+   self.u.mem_write(self.pkt,b);self.ack.clear();count=len(self.forwarded);self.site('ips',self.pkt,len(b))
+   return len(self.forwarded)==count+1
+  def native(self):
+-  self.select(1);self.put(0x2003ede8,0)
++  self.select(1);self.put(0x2003edad,1,1);self.put(0x2003ede8,0)
+  def pause(self):
+   assert self.req(8)==(0,8);self.tick();assert self.req(9)==(0xf2,0)
+ def begin(m,name,data):
+@@ -41,7 +92,14 @@
+ def install(m,name,data):
+  assert begin(m,name,data)
+  for seq,i in enumerate(range(0,len(data),232)):assert m.legacy(2,seq,data[i:i+232])
+- assert m.legacy(3,payload=struct.pack("<H",crc(data)));assert m.req(9)[0]==0xf4;assert not m.legacy(4);m.tick()
++ assert m.legacy(3,payload=struct.pack("<H",crc(data)));previous=m.req(9)
++ assert previous[0]==0xf4 and not m.legacy(4)
++ assert m.get(0x2003edb2,1)==0xff and m.get(0x2003edb3,1)==2 and not m.get(0x20000c10,1)
++ for addr,bad,n in [(0x20001c6c,1,4),(0x2003edb2,3,1),(0x2003edb3,1,1),(0x2003edad,5,1),(0x2003ede8,m.obj,4)]:
++  good=m.get(addr,n);m.put(addr,bad,n);m.site('image');assert m.req(9)==previous
++  m.put(addr,good,n)
++ for site in ('page_command','delayed_select_mode'):m.site(site,5)
++ assert m.get(0x2003edad,1) in (0,1,2);m.tick()
+ def test(image,files):
+  cat,s1=files["CAT.BIN"],files["S1.GIF"];catname=b"CAT     BIN";s1name=b"S1      GIF"
+  assert len(cat)==626800 and zlib.crc32(cat)==0x9148de6a and len(s1)==12164 and zlib.crc32(s1)==0x3eabce1b
+@@ -52,13 +110,24 @@
+  assert m.req(4,struct.pack('<I',1))==(2,4)
+  assert m.req(1,body(1,0))==(2,1)
+  oldpages=list(m.pages);m.site('select_mode',2);m.tick();assert m.pages==oldpages and not m.blocks
++ # Start with user's actual names/sizes (opaque fixture bytes); unrelated file
++ # gives us a sentinel even if an implementation tries a broad directory wipe.
++ before={"S1.BIN":bytes([0x34])*110080,"S1.GIF":bytes([0x55])*4158,"S4.GIF":b"keep"}
++ m.files=dict(before)
+  install(m,catname,cat);assert m.req(9)==(0xf2,1)
+  install(m,s1name,s1);assert m.req(9)==(0xf5,2)
+  assert m.legacy(10);assert m.legacy(11)
+- assert m.req(10)==(1,10) and m.req(9)==(0xf0,2) and m.req(7)==(0xef,0)
+- assert m.files==files and len(m.forwarded)==2755+4+2
++ assert m.req(10)==(1,10) and m.req(9)==(0xf0,2) 
++ m.finish();assert m.req(7)==(0xef,0)
++ assert m.gif_paths==["S:S1.GIF"]
++ assert m.files==dict(before,**files) and len(m.forwarded)==2755+4+2
++ assert m.unlinks==["TMP.IMG","TMP.IMG","S1.GIF"],m.unlinks
++ assert m.pages[-1]==2 and m.get(0x2003edb2,1)==2
++ assert [(b[3],b[4]) for b in m.stock_acks if b[3] in (1,3)]==[(1,0),(3,0),(1,0),(3,0)]
++ for b in m.stock_acks:assert b[0:3]==bytes.fromhex('be1a08') and b[-1]==0xed and b[4]==0
++ m.native()
+  m.guard()
+- assert m.req(4,struct.pack('<I',1))==(0xa8,0x4d59)
++ assert m.req(4,struct.pack('<I',1))==(0xa8,0x4d5a)
+  assert m.req(7)==(0xef,3);assert m.req(1,body(1,0,1))==(0,1)
+  m.tick(44);assert m.req(7)==(0xef,1)
+  assert m.req(2)==(1,2);m.tick(2);assert m.req(7)==(0xef,0)
+@@ -94,7 +163,7 @@
+  # CAT.BIN direct bypass blocked when no session; other normal media unchanged.
+  q=StorageModel(image,files);q.native();assert not begin(q,catname,cat) and not begin(q,b'cat     bin',cat)
+  assert begin(q,b'S2      GIF',s1)
+- return {'storage_guard_exact_cat_s1':True,'native_page_and_dma_gate':True,'concurrent_monitor_and_native_selection_blocked':True,'fixed_two_files_full_data_delegated':2755,'stock_directory_query_after_verified':True,'strict_failure_cases':11,'abort_remains_locked_until_external_reinitialization':True,'ram_canaries':True,'stock_FAT_boundary_synthetic':True,'physical_io':False}
++ return {'storage_guard_exact_cat_s1':True,'native_page_and_dma_gate':True,'concurrent_monitor_and_native_selection_blocked':True,'fixed_two_files_full_data_delegated':2755,'stock_directory_query_after_verified':True,'strict_failure_cases':11,'abort_remains_locked_until_external_reinitialization':True,'ram_canaries':True,'stock_BEGIN_DATA_END_executed':True,'modeled_FAT_IO':True,'S1_BIN_preserved_GIF_first':True,'physical_io':False}
+ if __name__=='__main__':
+  p=argparse.ArgumentParser();p.add_argument('--stock',type=Path,required=True);p.add_argument('--elf',type=Path,required=True);p.add_argument('--cat',type=Path,required=True);p.add_argument('--marker',type=Path,required=True);a=p.parse_args()
+  image,m,_=build(a.stock.read_bytes(),a.elf.read_bytes())
+--- a/test_v4_full_model.py
++++ b/test_v4_full_model.py
+@@ -106,7 +106,7 @@
+   r=bytes(ctx["acks"]);assert len(r)==8 and r[:4]==b"\xbe\x1a\x08\x0d" and r[-1]==0xed,r
+   return r[4],int.from_bytes(r[5:7],"little")
+  def enter():
+-  assert req(4,struct.pack("<I",0x89abcdef))==(0xa8,0x4d59)
++  assert req(4,struct.pack("<I",0x89abcdef))==(0xa8,0x4d5a)
+   assert req(5)==(0xe0,0)
+  def send(seq,t):assert req(1,body(seq,t))==(0,seq)
+  def lvgl():
+@@ -116,7 +116,7 @@
+  put(0x40004c00,0x40);put(0x20001c68,driver);put(driver+12,drawbuf)
+  put(0x2004cbd8,0x20009000);put(0x20009000+0x10,root)
+  put(0x2003ede8,0);u.mem_write(stock_ptr,stock);site("start")
+- assert req(0)==(0xa7,0x4d59)
++ assert req(0)==(0xa7,0x4d5a)
+  assert req(5)==(0xe3,0)
+  assert req(1,body(0,0))==(4,0)
+  lvgl();finish();assert bytes(ctx["lcd"])==stock
+--- a/test_original_cat_model.py
++++ b/test_original_cat_model.py
+@@ -15,7 +15,7 @@
+   self.obj=0x20010000;self.pix=self.obj+0x166c;self.stack=0x2000f000;self.pkt=0x20003000
+   self.blocks={};self.draws=[];self.screen=bytearray(110080);self.ack=[];self.dma=None;self.stock=0;self.pages=[];self.keys=[];self.opens=0;self.fail_read=False;self.fail_alloc=False;self.ready=0;self.wiped=0
+   self.put(0x40004c00,0x40);self.put(0x2004cbd8,0x20009000);self.put(0x20009010,0x20008000)
+-  self.guards=[(0x2005efc0,b'\xa5'*64),(0x2005fcac,b'\x5a'*(0x20060000-0x2005fcac))] if combined else []
++  self.guards=[(0x2005efc0,b'\xa5'*64),(0x2005fd0c,b'\x5a'*(0x20060000-0x2005fd0c))] if combined else []
+   for a,b in self.guards:self.u.mem_write(a,b)
+   for addr in (0x0803a2ba,0x08025c08,0x0802ab34,0x0803c804,0x0803d098,0x0803ccc8,0x0803d074,0x08036d40,0x0805d6f2,0x0805d68a,0x0805b244,0x0807a600,0x0802dca8,0x0805b030,0x080596ac,0x080305c2,0x0805a8f4,0x0805ac72,0x0805ae0a):
+    self.u.hook_add(UC_HOOK_CODE,self.stub,begin=addr,end=addr)
+@@ -114,8 +114,8 @@
+   frames.append(hashlib.sha256(new.screen).hexdigest())
+  new.guard()
+  # Cat->monitor->cat while S1 stays selected; owner releases all metadata/game.
+- assert new.req(0)==(0xa7,0x4d59)
+- assert new.req(4,struct.pack('<I',0x89abcdef))==(0xa8,0x4d59)
++ assert new.req(0)==(0xa7,0x4d5a)
++ assert new.req(4,struct.pack('<I',0x89abcdef))==(0xa8,0x4d5a)
+  assert new.req(1,body(7,0))==(0,7);new.tick(44)
+  assert new.req(5)==(0xe2,7) and not new.blocks and new.wiped==1
+  assert new.req(2)==(1,2);new.tick(15);assert new.blocks and new.req(5)==(0xe3,0)
+--- a/test_native_switch_arm.py
++++ b/test_native_switch_arm.py
+@@ -80,14 +80,14 @@
+  c.finish();c.misc();assert c.pages==[1] and not c.blocks and c.wiped==1
+  c.tick(2);assert not c.blocks
+  c.guard()
+- if cap==0x4d59:
++ if cap==0x4d5a:
+   l=NativeModel(image,assets);l.page(1);assert l.req(8)==(0,8);l.tick();assert l.req(9)==(0xf2,0)
+   l.native(0x17,2);assert l.get(STATE+0xd,1)==1 and l.get(STATE+0x13,1)==0
+   assert l.req(7)==(0xef,4)
+   l.native(0x16,2);assert l.get(STATE+0xc,1)==0 and l.req(9)==(0xf2,0)
+   l.native(0x16,1);assert l.get(STATE+0xc,1)==20 and l.req(9)==(0xf2,0)
+- return dict(native_brightness_and_persistence_equal=old,monitor_immediate_E3=True,next_monitor_strip_blocked=True,real_stock_fade_deferred_until_DMA_idle=True,real_cat_DMA_ownership_and_wipe=True,storage_native_page_locked=cap==0x4d59,storage_native_brightness_still_delegates=cap==0x4d59,physical_io=False)
++ return dict(native_brightness_and_persistence_equal=old,monitor_immediate_E3=True,next_monitor_strip_blocked=True,real_stock_fade_deferred_until_DMA_idle=True,real_cat_DMA_ownership_and_wipe=True,storage_native_page_locked=cap==0x4d5a,storage_native_brightness_still_delegates=cap==0x4d5a,physical_io=False)
+ if __name__=='__main__':
+- p=argparse.ArgumentParser();p.add_argument('--stock',type=Path,required=True);p.add_argument('--elf',type=Path,required=True);p.add_argument('--assets',type=Path,required=True);p.add_argument('--cap',choices=['4d56','4d57','4d58','4d59'],required=True);a=p.parse_args()
++ p=argparse.ArgumentParser();p.add_argument('--stock',type=Path,required=True);p.add_argument('--elf',type=Path,required=True);p.add_argument('--assets',type=Path,required=True);p.add_argument('--cap',choices=['4d56','4d57','4d58','4d59','4d5a'],required=True);a=p.parse_args()
+  stock=a.stock.read_bytes();image,m,_=build(stock,a.elf.read_bytes())
+  print(json.dumps(dict(manifest=m,results=test(stock,image,a.assets.read_bytes(),int(a.cap,16))),indent=2))
+--- a/test_minimal_dashboard_arm.py
++++ b/test_minimal_dashboard_arm.py
+@@ -27,8 +27,8 @@
+  image,manifest,syms=build(stock,elf);out={}
+  for label,args in CASES.items():
+   m=Model(image,None)
+-  assert m.req(0)==(0xa7,0x4d59)
+-  assert m.req(4,struct.pack('<I',0x89abcdef))==(0xa8,0x4d59)
++  assert m.req(0)==(0xa7,0x4d5a)
++  assert m.req(4,struct.pack('<I',0x89abcdef))==(0xa8,0x4d5a)
+   framebody=body(*args);seq=struct.unpack_from('<H',framebody,6)[0]
+   assert m.req(1,framebody)==(0,seq);m.tick(44)
+   assert m.req(3)==(0xd0,seq) and m.req(5)==(0xe2,seq)
+--- a/stress_v4_full_model.py
++++ b/stress_v4_full_model.py
+@@ -15,7 +15,7 @@
+ from unicorn.arm_const import *
+ from test_v4_full_model import BASE, SITES, build, body, crc
+ 
+-MODEL_SHAS={"C":"a959af6e7b71e098d9686f37f02c0e2b4358ce938a1e5724aa40c8e39701b494","D":"7f17b9028ec267f68aca97cb5261854d90a3d0e0152547c10cdb07e9945927f9"}
++MODEL_SHAS={"C":"a959af6e7b71e098d9686f37f02c0e2b4358ce938a1e5724aa40c8e39701b494","D":"5e4b39365e26c3abb6304d4a22687dff31d57f511f20996a12bb375f796f996f"}
+ 
+ def stress(image,model_sha):
+  if hashlib.sha256(image).hexdigest()!=model_sha:
+@@ -73,7 +73,7 @@
+   r=bytes(ctx["acks"]);assert len(r)==8 and r[:4]==b"\xbe\x1a\x08\x0d" and r[-1]==0xed,r
+   return r[4],int.from_bytes(r[5:7],"little")
+  def enter():
+-  assert req(4,struct.pack("<I",0x89abcdef))==(0xa8,0x4d59)
++  assert req(4,struct.pack("<I",0x89abcdef))==(0xa8,0x4d5a)
+   assert req(5)==(0xe0,0)
+  def send(seq,t):assert req(1,body(seq,t))==(0,seq)
+  def lvgl():
+@@ -83,7 +83,7 @@
+  put(0x40004c00,0x40);put(0x20001c68,driver);put(driver+12,drawbuf)
+  put(0x2004cbd8,0x20009000);put(0x20009000+0x10,root)
+  put(0x2003ede8,0);u.mem_write(stock_ptr,stock);site("start")
+- assert req(0)==(0xa7,0x4d59)
++ assert req(0)==(0xa7,0x4d5a)
+  lvgl();finish()
+  enter()
+  traces=[]

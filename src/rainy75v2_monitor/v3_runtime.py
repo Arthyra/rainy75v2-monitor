@@ -72,7 +72,7 @@ def _wobhub_closed():
                      capture_output=True,text=True,errors="replace",check=True,timeout=8)
     require("wobhub.exe" not in p.stdout.lower(),"close WOBHub before live monitoring")
 
-def _check_descriptor(module,p,*,metadata=False,location=None):
+def _check_descriptor(module,p,*,metadata=False,location=None,caps=None):
     rows=[r for r in module.enumerate(VID,PID) if (r.get("usage_page"),r.get("usage"),r.get("interface_number"))==(PAGE,USAGE,IFACE)]
     require(len(rows)==1,"wired vendor collection not unique")
     require(not module.enumerate(VID,0x3078) and not module.enumerate(VID,0x3079),"boot device present")
@@ -80,18 +80,24 @@ def _check_descriptor(module,p,*,metadata=False,location=None):
     values=tuple(row.get(k) for k in ("vendor_id","product_id","usage_page","usage","interface_number","release_number","path","serial_number"))
     require(values==(VID,PID,PAGE,USAGE,IFACE,RELEASE,p.path,p.serial),"selected wired descriptor does not match")
     if metadata:
-        require(_read_windows_caps(p)==(VID,PID,PAGE,USAGE,257,257,p.serial),"exact descriptor geometry/serial mismatch")
+        # A separate candidate runtime passes its own gated reader here.
+        require((caps or _read_windows_caps)(p)==(VID,PID,PAGE,USAGE,257,257,p.serial),"exact descriptor geometry/serial mismatch")
         current=_location()
         require(location is None or current==location,"physical USB location changed")
         return current
 
 def _read_windows_caps(expected: InstallAssertion) -> tuple[int,int,int,int,int,int,str]:
+    """V3-gated exact-path descriptor read; see _windows_caps."""
+    require(type(expected) is InstallAssertion and expected.meets_gate(), "independent installed-image assertion required")
+    return _windows_caps(expected.path)
+
+def _windows_caps(path: bytes) -> tuple[int,int,int,int,int,int,str]:
     """Metadata-only exact-path recheck after authorization, no reports.
 
     Open a zero-access handle only to read HID attributes, HIDP_CAPS and
     serial; always close it before opening the HIDAPI transport handle.
+    The caller must gate its own installed-image assertion first.
     """
-    require(type(expected) is InstallAssertion and expected.meets_gate(), "independent installed-image assertion required")
     if sys.platform != "win32":
         raise MonitorTransportError("Windows-only descriptor validation")
     import ctypes as c
@@ -112,7 +118,7 @@ def _read_windows_caps(expected: InstallAssertion) -> tuple[int,int,int,int,int,
     free=bind(h,"HidD_FreePreparsedData",w.BOOL,c.c_void_p)
     caps_fn=bind(h,"HidP_GetCaps",c.c_long,c.c_void_p,c.POINTER(Caps))
     serial=bind(h,"HidD_GetSerialNumberString",w.BOOL,w.HANDLE,c.c_void_p,w.ULONG)
-    handle=open_file(expected.path.decode("ascii"),0,3,None,3,0,None)
+    handle=open_file(path.decode("ascii"),0,3,None,3,0,None)
     if handle in (None,c.c_void_p(-1).value):
         raise MonitorTransportError("could not recheck exact HID descriptor")
     try:
@@ -138,8 +144,11 @@ def _read_windows_caps(expected: InstallAssertion) -> tuple[int,int,int,int,int,
 
 
 class _Boundary:
-    def __init__(self,module,p,handle,location,deadline):
+    # Extra read-only OP31 IDs a separate candidate subclass may send; V3 has none.
+    OWNER_QUERY_IDS=()
+    def __init__(self,module,p,handle,location,deadline,caps=None):
         self.module,self.permit,self.handle,self.location,self.deadline=module,p,handle,location,deadline
+        self.caps=caps
         self.owner=None
         self.cap_attempted=self.enter_attempted=False
         self.last_id1_sequence=None
@@ -162,7 +171,7 @@ class _Boundary:
                 self.last_process_check=time.monotonic()
             try:
                 _check_descriptor(self.module,self.permit,metadata=metadata,
-                                  location=self.location if metadata else None)
+                                  location=self.location if metadata else None,caps=self.caps)
             except Exception:
                 self.continuity.invalidate("wired device identity no longer verified")
                 raise
@@ -180,6 +189,8 @@ class _Boundary:
             if fid==0:
                 require(not self.cap_attempted and frame==build_be1a(31,0),"only one explicit capability probe")
                 self.cap_attempted=True
+            elif fid in self.OWNER_QUERY_IDS:
+                require(frame==build_be1a(31,fid),"read-only candidate query only")
             elif fid==4:
                 require(self.owner.connected and not self.enter_attempted and frame==build_enter_frame(struct.unpack_from("<I",frame,8)[0]),"only one explicit V3 ENTER")
                 self.enter_attempted=True

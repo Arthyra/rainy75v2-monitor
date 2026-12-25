@@ -1,0 +1,1 @@
+Read-only FAT ARM scenarios passed: 38

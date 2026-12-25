@@ -1,0 +1,60 @@
+{
+  "manifest": {
+    "text_bytes": 23144,
+    "bss_bytes": 3240,
+    "model_sha256": "bdfc957a304b67744c90d5f1b50ced886d8029e8120d4c79ce14cd87c018d0fb",
+    "elf_sha256": "ea420e42a373e87108f8ead60dbaba211dfc58c7ebf7097a08bc228a8034194e"
+  },
+  "results": {
+    "actual_stock_ARM": true,
+    "synthetic_cache": true,
+    "physical_io": false,
+    "valid_cases": [
+      {
+        "sectors_per_cluster": 1,
+        "free_clusters": 200,
+        "reported_free_kib": 800,
+        "cluster_kib": 4,
+        "original_helper_called_once": true,
+        "original_helper_non_stack_writes": 0
+      },
+      {
+        "sectors_per_cluster": 4,
+        "free_clusters": 200,
+        "reported_free_kib": 3200,
+        "cluster_kib": 16,
+        "original_helper_called_once": true,
+        "original_helper_non_stack_writes": 0
+      },
+      {
+        "sectors_per_cluster": 8,
+        "free_clusters": 200,
+        "reported_free_kib": 6400,
+        "cluster_kib": 32,
+        "original_helper_called_once": true,
+        "original_helper_non_stack_writes": 0
+      },
+      {
+        "sectors_per_cluster": 128,
+        "free_clusters": 20,
+        "reported_free_kib": 10240,
+        "cluster_kib": 512,
+        "original_helper_called_once": true,
+        "original_helper_non_stack_writes": 0
+      },
+      {
+        "sectors_per_cluster": 1,
+        "free_clusters": 16383,
+        "reported_free_kib": 65532,
+        "cluster_kib": 4,
+        "original_helper_called_once": true,
+        "original_helper_non_stack_writes": 0
+      }
+    ],
+    "invalid_or_busy_cases": 23,
+    "pending_ownership": true,
+    "stale_cache_invalidated": true,
+    "worker_rechecks_quiescence": true,
+    "ram_canaries": true
+  }
+}

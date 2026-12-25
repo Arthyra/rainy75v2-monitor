@@ -1,0 +1,64 @@
+{
+  "manifest": {
+    "text_bytes": 23632,
+    "bss_bytes": 3244,
+    "model_sha256": "7f17b9028ec267f68aca97cb5261854d90a3d0e0152547c10cdb07e9945927f9",
+    "elf_sha256": "f53ae8684c571cfef6c7ebd08ed14c0e564e2b8a6db0ba7008ae5ba4922ef709"
+  },
+  "results": {
+    "native_brightness_and_persistence_equal": {
+      "pwm": [
+        [
+          1073807360,
+          4,
+          35999
+        ],
+        [
+          1073807360,
+          4,
+          28799
+        ],
+        [
+          1073807360,
+          4,
+          35999
+        ],
+        [
+          1073807360,
+          4,
+          35999
+        ],
+        [
+          1073807360,
+          4,
+          28799
+        ]
+      ],
+      "pages": [
+        0,
+        1
+      ],
+      "persist_callbacks": [
+        [
+          20,
+          0
+        ],
+        [
+          20,
+          1
+        ],
+        [
+          20,
+          1
+        ]
+      ]
+    },
+    "monitor_immediate_E3": true,
+    "next_monitor_strip_blocked": true,
+    "real_stock_fade_deferred_until_DMA_idle": true,
+    "real_cat_DMA_ownership_and_wipe": true,
+    "storage_native_page_locked": true,
+    "storage_native_brightness_still_delegates": true,
+    "physical_io": false
+  }
+}

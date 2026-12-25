@@ -68,11 +68,11 @@ class Permit:
     asset_hashes:tuple;backups:tuple;free_bytes:int;space_checked:bool
     exact_pair_approved:bool;exclusive_owner_approved:bool;abort_approved:bool
     exact_inputs:bool
-def fake_permit(target,assets,now=0.,*,exact=False,identifier="test-approval",previous=None,free_bytes=2_000_000,abort=False):
+def fake_permit(target,assets,now=0.,*,exact=False,identifier="test-approval",previous=None,free_bytes=2_000_000,abort=False,candidate_sha=MODEL_SHA):
     """Synthetic fixture only. Not a device authorization."""
     previous=previous or {}
     backups=tuple(Backup(a.name,a.name in previous,len(previous.get(a.name,b"")),digest(previous[a.name]) if a.name in previous else "",True) for a in assets)
-    receipt=Provenance(SIM,target,"fake-receipt/"+identifier,now,now+TTL,MODEL_SHA,STOCK_SHA,MAIN_SHA,V3_SHA,1024,13,"0.89","0.67",True,True,True,True)
+    receipt=Provenance(SIM,target,"fake-receipt/"+identifier,now,now+TTL,candidate_sha,STOCK_SHA,MAIN_SHA,V3_SHA,1024,13,"0.89","0.67",True,True,True,True)
     return Permit(SIM,receipt,identifier,now,now+TTL,tuple(a.sha for a in assets),backups,free_bytes,True,True,True,abort,exact)
 def _frame(sub,seq,payload=b"",op=None):
     # Only private fake packet representations; cannot output to a device.
@@ -185,10 +185,10 @@ class Installer:
     def _time(self):
         p=self.permit;r=p.receipt;t=self.link.clock
         require(0<=t-p.issued<=TTL and p.issued<=t<p.expires<=p.issued+TTL and 0<=t-r.issued<=TTL and r.issued<=t<r.expires<=r.issued+TTL,"stale approval/receipt or deadline")
-    def _authorize(self):
+    def _authorize(self,*,candidate_sha=MODEL_SHA):
         p=self.permit;r=p.receipt;self._identity();self._time()
         require(p.provider==r.provider==SIM and p.approval_id and r.receipt_id and (p.approval_id not in self.link.consumed) and ("receipt:"+r.receipt_id not in self.link.consumed) and p.approval_id not in FakeLink.used_approvals and ("receipt:"+r.receipt_id not in FakeLink.used_approvals),"wrong provider or stale/replayed permit")
-        require((r.installed_sha,r.stock_sha,r.main_sha,r.rollback_sha)==(MODEL_SHA,STOCK_SHA,MAIN_SHA,V3_SHA),"candidate/recovery provenance mismatch")
+        require((r.installed_sha,r.stock_sha,r.main_sha,r.rollback_sha)==(candidate_sha,STOCK_SHA,MAIN_SHA,V3_SHA),"candidate/recovery provenance mismatch")
         require((r.flash_kib,r.family,r.main_version,r.receiver_version)==(1024,13,"0.89","0.67") and all((r.full_expected_byte_verify,r.normal_reenumeration,r.ips_only,r.recovery_verified)),"model hardware or recovery proof missing")
         require(type(self.assets) is tuple and len(self.assets)==2 and all(type(a) is Asset for a in self.assets),"fixed asset pair required")
         checked=_assets(*(a.data for a in self.assets),exact=p.exact_inputs)

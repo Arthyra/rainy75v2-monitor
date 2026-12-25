@@ -24,6 +24,14 @@ def test_invalid_battery_ignored(b):
     assert parse_battery(b,CABLE) is None
 
 
+def test_storage_demultiplexes_passive_battery_only():
+    from rainy75v2_monitor.collectors.rainy_battery import is_padded_wired_battery_notification as notification
+    raw=bytes.fromhex("be bb 06 64 02 ed").ljust(256,b"\0")
+    assert notification(raw) and notification(b"\0"+raw)
+    assert not notification(bytes.fromhex("be e4 0e 84 04 00 00 02 00 04 00 57 03 ed").ljust(256,b"\0"))
+    assert not notification(raw[:6]+b"\x01"+raw[7:])
+    assert not notification(raw[:5]+b"\x00"+raw[6:])
+
 def test_battery_full_not_charging_and_unrecognized_device():
     packet=b"\xbe\xbb\x06\x64\x01\xed"
     assert parse_battery(packet,CABLE)==dict(battery_pct=100,charging=False,mode="USB")

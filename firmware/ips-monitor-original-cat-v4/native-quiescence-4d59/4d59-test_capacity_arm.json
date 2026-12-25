@@ -1,0 +1,64 @@
+{
+  "manifest": {
+    "text_bytes": 23632,
+    "bss_bytes": 3244,
+    "model_sha256": "7f17b9028ec267f68aca97cb5261854d90a3d0e0152547c10cdb07e9945927f9",
+    "elf_sha256": "f53ae8684c571cfef6c7ebd08ed14c0e564e2b8a6db0ba7008ae5ba4922ef709"
+  },
+  "results": {
+    "actual_stock_ARM": true,
+    "synthetic_cache": true,
+    "physical_io": false,
+    "valid_cases": [
+      {
+        "sectors_per_cluster": 1,
+        "free_clusters": 200,
+        "reported_free_kib": 800,
+        "cluster_kib": 4,
+        "original_helper_called_once": true,
+        "original_helper_non_stack_writes": 0
+      },
+      {
+        "sectors_per_cluster": 4,
+        "free_clusters": 200,
+        "reported_free_kib": 3200,
+        "cluster_kib": 16,
+        "original_helper_called_once": true,
+        "original_helper_non_stack_writes": 0
+      },
+      {
+        "sectors_per_cluster": 8,
+        "free_clusters": 200,
+        "reported_free_kib": 6400,
+        "cluster_kib": 32,
+        "original_helper_called_once": true,
+        "original_helper_non_stack_writes": 0
+      },
+      {
+        "sectors_per_cluster": 128,
+        "free_clusters": 20,
+        "reported_free_kib": 10240,
+        "cluster_kib": 512,
+        "original_helper_called_once": true,
+        "original_helper_non_stack_writes": 0
+      },
+      {
+        "sectors_per_cluster": 1,
+        "free_clusters": 16383,
+        "reported_free_kib": 65532,
+        "cluster_kib": 4,
+        "original_helper_called_once": true,
+        "original_helper_non_stack_writes": 0
+      }
+    ],
+    "invalid_or_busy_cases": 24,
+    "pending_ownership": true,
+    "stale_cache_invalidated": true,
+    "worker_rechecks_quiescence": true,
+    "both_native_pages": true,
+    "queued_DMA_drain": true,
+    "bounded_DMA_timeout_and_release": true,
+    "snapshot_survives_native_LCD_DMA": true,
+    "ram_canaries": true
+  }
+}

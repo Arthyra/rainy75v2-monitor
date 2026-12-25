@@ -1,0 +1,66 @@
+{
+  "text_bytes": 23144,
+  "bss_bytes": 3240,
+  "model_sha256": "bdfc957a304b67744c90d5f1b50ced886d8029e8120d4c79ce14cd87c018d0fb",
+  "elf_sha256": "ea420e42a373e87108f8ead60dbaba211dfc58c7ebf7097a08bc228a8034194e",
+  "tests": {
+    "checks": 10,
+    "monitor_rgb565_sha256": "8cf77df9e691c7fbec8a04462eace0ed398639247d14cf1e8cf8a3a0e19a9f99",
+    "exact_stock_lvgl_flush_ready_executed": true,
+    "stock_framebuffer_unchanged": true,
+    "model_boundary_only": true,
+    "actual_panel_not_tested": true,
+    "actual_native_frames_equal": [
+      {
+        "raw_mode": 0,
+        "time_ms": 10000,
+        "rgb565_sha256": "efe40174f3adf837b3c49d21ef8706211edf0ac637518cff70507a0153dd41b8"
+      },
+      {
+        "raw_mode": 0,
+        "time_ms": 12000,
+        "rgb565_sha256": "c6157060b0ce1758a26aca1d768fe7bb540054615d322945e17b0fe8d792f658"
+      },
+      {
+        "raw_mode": 1,
+        "time_ms": 14000,
+        "rgb565_sha256": "2acf15c7150505c755e351fb480b6cdc5b4aa22795608afd8362807c7c3f0ed9"
+      },
+      {
+        "raw_mode": 2,
+        "time_ms": 16000,
+        "rgb565_sha256": "e4db7e1504fdf9dedef5679d365036402fe576b40151b590b2236a1b64ba8332"
+      },
+      {
+        "raw_mode": "mode2-mood-0",
+        "time_ms": 20000,
+        "rgb565_sha256": "75e78532294ebe6178cb240c8816a71ad131c26f7ad59140cd378f667f0d92dd"
+      },
+      {
+        "raw_mode": "mode2-mood-1",
+        "time_ms": 23000,
+        "rgb565_sha256": "6e78eb8bfe887226c69dbc81d608986815bae01ced307eb800dfb589b8e50e02"
+      },
+      {
+        "raw_mode": "mode2-mood-2",
+        "time_ms": 23600,
+        "rgb565_sha256": "928f1fe85c3f88da9242ffd8ac5d0c1fac977f9851308b109f3b6df1c67363a2"
+      },
+      {
+        "raw_mode": "mode2-mood-5",
+        "time_ms": 25000,
+        "rgb565_sha256": "2acef0404ba3ec21ce7f4be2d77c3878f4e9f62034f801be168daff397db38a6"
+      },
+      {
+        "raw_mode": "mode2-mood-3",
+        "time_ms": 27000,
+        "rgb565_sha256": "69d5d71f7196d3673479c586f917d981d5e4a6dc110db2c0d19a3f551987c677"
+      },
+      {
+        "raw_mode": "mode2-mood-4",
+        "time_ms": 28000,
+        "rgb565_sha256": "520143fff3879a0969f8fafba70587c4a7d01ce7d6e4d2735be51e01edfeeda8"
+      }
+    ]
+  }
+}

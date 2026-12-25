@@ -76,13 +76,13 @@ class ModeCoordinator:
             stop_text="Stop demo"
         else:
             stop_text="Stop"
-        start_text="Start monitor…" if controller.platform=="win32" else "Monitor · Windows only"
+        start_text="Start V3 monitor..." if controller.platform=="win32" else "V3 monitor: Windows only"
         native_hint="Use Fn+= on the keyboard to select its native pages."
         if self.host in (HostSession.CHECKING,HostSession.ENTRY_ACCEPTED,HostSession.LAST_FRAME,HostSession.STOPPING):
             native_hint="Stop monitor, or use Fn+= on the keyboard. If the monitor lease is lost, the app does not take over again."
         if controller.sample_kind=="preview" and controller.busy:
             detail+=" Stop PC preview before starting a monitor session."
-        cat_hint="Original cat uses its matching marked S1 page on V4. V4 device control is not enabled here."
+        cat_hint="V4 / BongoCat explains the S1 page and checks local installation records. V4 live access is not enabled."
         return ModePresentation(title,detail,not busy and controller.platform=="win32",
             bool(controller.busy or controller.state==State.DEMO),stop_text,start_text,native_hint,cat_hint)
 

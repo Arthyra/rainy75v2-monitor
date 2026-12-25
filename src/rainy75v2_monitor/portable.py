@@ -69,6 +69,11 @@ def self_test(gui: bool = False) -> dict:
                 root.update()
                 if ctl.state != State.IDLE or ctl.busy:
                     raise AssertionError("GUI launch not idle")
+                readiness = app._v4_readiness()
+                if readiness is None or not readiness.winfo_exists() or ctl.busy or ctl.state != State.IDLE:
+                    raise AssertionError("Offline V4 readiness screen did not leave the device idle")
+                readiness.destroy()
+                result["v457_readiness_offline"] = True
                 app.tabs.select(app.preview_tab)
                 app._demo()
                 root.update_idletasks()
