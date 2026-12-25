@@ -106,7 +106,16 @@ def test_no_cross_adapter_nvidia_fill(monkeypatch):
 def test_cli_only_records_actual_samples(monkeypatch, tmp_path):
     data = iter([32,55,88])
     monkeypatch.setattr(cli, "collect_snapshot",lambda **kwargs:SystemSnapshot(cpu_pct=next(data)))
-    monkeypatch.setattr(cli.time,"sleep",lambda seconds:None)
+    # A no-op sleep can yield identical monotonic timestamps on Windows.
+    # Simulate the actual requested cadence without depending on clock resolution.
+    from types import SimpleNamespace
+    import rainy75v2_monitor.history as history_module
+    clock = [0.0]
+    def sleep(seconds):
+        clock[0] += seconds
+    fake_time = SimpleNamespace(monotonic=lambda:clock[0],sleep=sleep)
+    monkeypatch.setattr(cli,"time",fake_time)
+    monkeypatch.setattr(history_module,"time",fake_time)
     original = cli.render_frame
     observed = []
     def capture(*args, history, **kwargs):

@@ -32,13 +32,19 @@ jobs:
       - name: Install build dependencies (runner only)
         run: |
           python -m pip install --only-binary=:all: -r tools/requirements-portable.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install --no-deps .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install pytest==9.1.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run unit tests (no hardware)
         run: |
           python -m pytest -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q firmware/ips-monitor-original-cat-v4/test_import_original_cat.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q firmware/ips-monitor-original-cat-v4/preflight/test_asset_storage_mock.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Create and start portable EXE without a device
         run: python tools/build_portable.py --output dist/portable
       - name: Preserve portable ZIP, hash and executable smoke evidence
