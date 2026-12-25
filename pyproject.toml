@@ -16,10 +16,12 @@ dependencies = [
 
 [project.optional-dependencies]
 hid = ["hidapi>=0.14"]
+tray = ["pystray>=0.19"]
 dev = ["pytest>=8.0"]
 
 [project.scripts]
 rainy75v2-monitor = "rainy75v2_monitor.cli:main"
+rainy75v2-gui = "rainy75v2_monitor.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

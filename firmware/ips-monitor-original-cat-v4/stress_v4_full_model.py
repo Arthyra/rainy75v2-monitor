@@ -15,10 +15,10 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
 from unicorn.arm_const import *
 from test_v4_full_model import BASE, SITES, build, body, crc
 
-MODEL_SHA="59693ca9aa526a27686e3c4ff75349c8a54f0de065c46c6b53db3112441e48c4"
+MODEL_SHAS={"C":"a959af6e7b71e098d9686f37f02c0e2b4358ce938a1e5724aa40c8e39701b494","D":"8248d82960a33d3c790a2b308e54a91ace5cd7445a794603ef60a9efcd3af919"}
 
-def stress(image):
- if hashlib.sha256(image).hexdigest()!=MODEL_SHA:
+def stress(image,model_sha):
+ if hashlib.sha256(image).hexdigest()!=model_sha:
   raise ValueError('Wrong exact V3 model image')
  u=Uc(UC_ARCH_ARM,UC_MODE_THUMB|UC_MODE_MCLASS)
  for b,n in ((0x08000000,0x100000),(0x20000000,0x60000),(0x40000000,0x40000)):u.mem_map(b,n)
@@ -148,9 +148,9 @@ if __name__=="__main__":
  p=argparse.ArgumentParser(description=__doc__)
  p.add_argument("--stock",required=True,type=Path,help="Factory IPS 0.02 application supplied locally")
  p.add_argument("--elf",required=True,type=Path,help="Reproducible original-cat V4 ELF")
- a=p.parse_args()
+ p.add_argument("--variant",choices=("C","D"),default="D");a=p.parse_args()
  image,manifest,_=build(a.stock.read_bytes(),a.elf.read_bytes())
- if manifest["model_sha256"]!=MODEL_SHA:
+ if manifest["model_sha256"]!=MODEL_SHAS[a.variant]:
   raise ValueError("Wrong exact V4 candidate")
- traces=stress(image)
- print(json.dumps({"candidate_sha256":MODEL_SHA,"traces":traces},indent=2))
+ traces=stress(image,MODEL_SHAS[a.variant])
+ print(json.dumps({"candidate_sha256":MODEL_SHAS[a.variant],"traces":traces},indent=2))

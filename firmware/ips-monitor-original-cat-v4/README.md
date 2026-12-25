@@ -1,6 +1,8 @@
 # Experimental V4 exact original cat / V3 monitor coexistence
 
-**Offline validation only. Do not flash this candidate or use it with the current public V3 runtime.** The existing V3 (A7/4D54) remains the only single-device, optically verified firmware. This independent source-only model uses the same stock IPS 0.02 baseline, a new capability A7/4D56 and explicit existing monitor ENTER/EXIT semantics. No original main 0.89 / receiver changes, installer, hardware commands, vendor firmware, private assets or derived firmware image are supplied. No automatic downloading.
+**Offline validation only. Do not flash this candidate or use it with the current public V3 runtime.**
+
+Current source adds the [graphic dashboard D bars (provisional default) / C rings (separate compile-time build)](../../docs/minimal-dashboard.md). The older detailed V4 model tested at e5bd4b8 is a historical baseline below, not the current minimal model hash. The existing V3 (A7/4D54) remains the only single-device, optically verified firmware. This independent source-only model uses the same stock IPS 0.02 baseline, a new capability A7/4D56 and explicit existing monitor ENTER/EXIT semantics. No original main 0.89 / receiver changes, installer, hardware commands, vendor firmware, private assets or derived firmware image are supplied. No automatic downloading.
 
 ## What was reused
 
@@ -17,19 +19,21 @@ The display uses the marked S1 GIF plus matched local CAT.BIN only when both val
 clang-19 --target=arm-none-eabi -mcpu=cortex-m4 -mthumb -ffreestanding -fno-builtin -Oz -Wall -Wextra -Werror -ffunction-sections -fdata-sections -nostdlib --ld-path=ld.lld-19 -Wl,-T,monitor.ld,--gc-sections -I. -I/your/private/original-pack -I/your/private/relocated-pack monitor_ips.c monitor_state.c monitor_render.c cat_owner.c cat_game.c -o /your/private/combined.elf
 ```
 
-The no-art build substitutes `cat_owner_stub.c` for `cat_owner.c cat_game.c`, and removes the two private include paths. The stub is specifically for safe reproducible offline monitor regression without original artwork, not an installation option.
+Add `-DRAINY_GRAPHIC_C` to compile the alternate C ring layout rather than default D bars. The no-art build substitutes `cat_owner_stub.c` for `cat_owner.c cat_game.c`, and removes the two private include paths. The stub is specifically for safe reproducible offline monitor regression without original artwork, not an installation option.
 
 3. With Unicorn and Pillow available, run the following offline tests. `test_original_cat_model.py` compares the actual original rebuilt IPS image and original matched CAT.BIN, not an approximate PNG composition. The comparison fixture is the original upstream screen-only rebuild with matching locally generated assets; never flash it. All model image assembly stays in memory.
 
 ```sh
 python test_v4_full_model.py --stock /your/private/ips-0.02.bin --elf /your/private/combined.elf
 python test_original_cat_model.py --stock /your/private/ips-0.02.bin --elf /your/private/combined.elf --assets /your/private/relocated-pack/CAT.BIN --original-image /your/private/upstream-rebuilt/ips.bin --original-assets /your/private/upstream-rebuilt/CAT.BIN
-python stress_v4_full_model.py --stock /your/private/ips-0.02.bin --elf /your/private/combined.elf
-python test_monitor_pixel_equivalence.py --v3-dir ../ips-monitor-standalone-v3 --combined-dir .
+python stress_v4_full_model.py --stock /your/private/ips-0.02.bin --elf /your/private/combined.elf --variant D
+python test_minimal_dashboard_arm.py --stock /your/private/ips-0.02.bin --elf /your/private/combined.elf --variant D --expected minimal-native-pixels.json
 python test_v4_full_model.py --stock /your/private/ips-0.02.bin --elf /your/private/no-assets.elf
 ```
 
-## Measured results
+## Historical detailed-dashboard baseline (e5bd4b8)
+
+The following measured results apply to the **previous** detailed-dashboard experimental model, not the new C/D builds. See [current minimal-dashboard evidence](../../docs/minimal-dashboard.md) for the new model hashes and results.
 
 - Combined offline image SHA-256 `59693ca9aa526a27686e3c4ff75349c8a54f0de065c46c6b53db3112441e48c4`, ELF `b07c89b450a212bafc3f610d2abcd3ef3e42bf5e321efce77d4cc2ed6e910c2b`. 31,992 bytes of code in 32,768-byte reserved Bank2; 3,216 bytes of fixed state in 4,096-byte reserved RAM. Code end-exclusive 0x08087cf8; state end-exclusive 0x2005fc90. Exactly 11 audited original IPS call sites hooked (no main or receiver); only 40 original program bytes differ. The code and state limits have not been enlarged.
 - Complete original cat and HUD, 7 scenes × idle/real stock-key synthetic events: 14 full RGB565 frames identical byte for byte to separately rebuilt original upstream program with matching original local assets.

@@ -1,4 +1,5 @@
-"""Offline exact host comparison of current monitor packing against original V3.
+"""Historical e5bd4b8 detailed-dashboard host comparison against original V3.
+Not applicable to intentional graphic C/D visual changes; see test_minimal_dashboard_arm.py.
 Both local source directories are caller supplied; no art download or devices.
 """
 import argparse,ctypes as C,hashlib,struct,subprocess,tempfile
