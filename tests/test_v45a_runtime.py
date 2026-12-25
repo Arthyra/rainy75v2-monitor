@@ -108,6 +108,82 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(fake.open_calls)
         self.assertFalse(fake.bus.writes)
 
+    def test_metadata_coalescing_keeps_every_identity_guard(self):
+        b = object.__new__(r._Boundary)
+        with patch.object(v3._Boundary, "_guard") as parent, patch.object(r.time, "monotonic") as clock:
+            clock.return_value = 10.0
+            b._guard(metadata=True)
+            clock.return_value = 11.0
+            b._guard(metadata=True)
+            b._guard(write=True)
+            clock.return_value = 14.0
+            b._guard(metadata=True)
+            self.assertEqual([c.kwargs for c in parent.call_args_list],
+                             [{"write": False, "metadata": True},
+                              {"write": False, "metadata": False},
+                              {"write": True, "metadata": False},
+                              {"write": False, "metadata": True}])
+            clock.return_value = 18.0
+            parent.side_effect = MonitorTransportError("identity changed")
+            with self.assertRaises(MonitorTransportError):
+                b._guard(metadata=True)
+            self.assertEqual(b._last_full_metadata, 14.0)
+
+    def test_busy_retry_only_after_exact_refusal(self):
+        from types import SimpleNamespace
+        b = object.__new__(r._Boundary)
+        trace = {"phase": "enter", "result": "ENTER refused (02)",
+                 "commands": [{"id": 5}, {"id": 7}, {"id": 4}],
+                 "acks": [{"status": 227, "value": 0, "raw_received": True},
+                          {"status": 239, "value": 0, "raw_received": True},
+                          {"status": 2, "value": 4, "raw_received": True}]}
+        t = SimpleNamespace(protocol_traces=[trace], connected=True, armed=False)
+        b.owner = t
+        b.enter_attempted = True
+        b.last_id1_sequence = None
+        with patch.object(b, "_guard") as guard:
+            trace["result"] = "matching ACK deadline expired; no command replay"
+            with self.assertRaises(MonitorTransportError):
+                b.permit_fresh_enter_after_busy(t)
+            self.assertTrue(b.enter_attempted)
+            trace["result"] = "ENTER refused (02)"
+            b.permit_fresh_enter_after_busy(t)
+            self.assertFalse(b.enter_attempted)
+            b.enter_attempted = True
+            b.permit_fresh_enter_after_busy(t)
+            b.enter_attempted = True
+            with self.assertRaises(MonitorTransportError):
+                b.permit_fresh_enter_after_busy(t)
+            self.assertEqual(guard.call_count, 2)
+
+    def test_read_report_consumes_only_real_battery_notifications(self):
+        b = object.__new__(r._Boundary)
+        battery = bytes.fromhex("be bb 06 64 02 ed").ljust(256, b"\0")
+        e4 = bytes.fromhex("be e4 0e 84 04 00 00 0d a7 5a 4d 57 03 ed").ljust(256, b"\0")
+        with patch.object(v3._Boundary, "read_report", side_effect=[battery, e4]) as raw:
+            self.assertEqual(b.read_report(250), e4)
+            self.assertEqual(raw.call_count, 2)
+        malformed = battery[:-1]+b"\1"
+        with patch.object(v3._Boundary, "read_report", return_value=malformed) as raw:
+            self.assertEqual(b.read_report(250), malformed)
+            self.assertEqual(raw.call_count, 1)
+
+    def test_enter_when_ready_does_not_retry_uncertain_delivery(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        b = SimpleNamespace(enter_attempted=False, permit_fresh_enter_after_busy=Mock())
+        enter = Mock(side_effect=[MonitorTransportError("current owner blocks monitor entry"), 7])
+        t = SimpleNamespace(_io=b, enter_monitor=enter)
+        self.assertEqual(r._enter_when_ready(t, pause=lambda _: None), 7)
+        self.assertEqual(enter.call_count, 2)
+        b.enter_attempted = True
+        enter.reset_mock(side_effect=True)
+        enter.side_effect=MonitorTransportError("matching ACK deadline expired; no command replay")
+        with self.assertRaises(MonitorTransportError):
+            r._enter_when_ready(t, pause=lambda _: None)
+        self.assertEqual(enter.call_count, 1)
+        b.permit_fresh_enter_after_busy.assert_not_called()
+
     def test_thirteen_exact_samples_exit_and_read_only_owner(self):
         bus = Cached45ABus(busy=True, old_dma=True, delayed_fifo=True)
         self.with_fake(bus)

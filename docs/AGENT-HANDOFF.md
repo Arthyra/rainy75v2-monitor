@@ -17,7 +17,10 @@ After the earlier incomplete transfer was safely cleaned up, the authorized
 2026-12-26 retry completed all 2,755 packets, device-side integrity checks,
 final directory validation and release. Original S1.BIN is preserved.
 Operator confirmed the physical BongoCat scene and typing response on 2026-12-26.
-All Fn transitions and current live monitor acceptance remain pending.
+The same operator confirmed the two-bar monitor and Fn+-; six live frames and
+normal EXIT to NATIVE passed. After the host metadata fix, five more real
+frames averaged 4.47 s apart, and Fn+= handed control to CAT with no next
+telemetry packet. Current woodfish, wireless and extended acceptance remain pending.
 The public GUI/host remain gated; no automatic physical storage/monitor action.
 The historical entries below describe earlier iterations only.
 

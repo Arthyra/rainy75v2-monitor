@@ -76,3 +76,34 @@ binds actual verified 4D59 evidence; it is not part of this public tree.
   first successful actual V4 cat + typing acceptance on this keyboard.
   All Fn transitions, long-term behavior and live 4D5A telemetry commissioning
   are still separate acceptance tasks; no modified main/receiver firmware.
+
+
+## Physical monitoring and mode return (2026-12-26)
+
+- Owner confirmed the raincloud page was visible. Native LCD DMA can report
+  TRANSITION even on a stock native page. Two read-only preflight attempts
+  were blocked by this normal transient state; neither sent ENTER.
+- A bounded physical RAM-only session entered the monitor, confirmed all six
+  distinct telemetry DMA completions and explicitly exited to NATIVE. The
+  operator saw the two provisional CPU/GPU bars and confirmed Fn+- works.
+  The observed frame completion gaps were approximately 10 seconds.
+- Read-only timing isolated the cost: Gadget/psutil/NVIDIA sample collection
+  0.062-0.348 s; full PnP/location validation 2.027-2.063 s versus basic
+  identity checking 0.006-0.008 s. Coalescing full metadata checks over four
+  seconds while retaining every basic device/boot/continuity check removed
+  redundant overhead. A fresh ENTER can be tried only after the exact
+  BUSY/4 refusal, which occurs before firmware stores a session; bounded
+  to two such refusals. Timeouts or unknown responses never permit replay.
+- Optimized session: five actual DMA-completed sequences, completion offsets
+  6.38, 11.35, 14.16, 21.84, 24.26 seconds (mean gap 4.47 s, jitter remains).
+  The owner pressed Fn+=, and owner CAT was confirmed before the next
+  telemetry send. Last transmitted sequence remained the last verified frame;
+  no later data report, explicit EXIT, or automatic monitor re-entry occurred.
+  BongoCat and original stock features remain intact. No flash or storage write.
+- Public gate remains locked for uncommissioned devices; these are one-device
+  physical results from the exact separately authorized RAM-only session.
+  No auto-start, no key logging, no public live installer. The bar layout is
+  a technical placeholder, not an approved visual design.
+- Current woodfish optical confirmation on 4D5A and broad long-duration,
+  reconnect and wireless acceptance remain separate. Do not infer those
+  from owner codes or the prior 4D59 acceptance.

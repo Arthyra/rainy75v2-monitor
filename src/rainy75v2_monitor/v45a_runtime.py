@@ -22,6 +22,7 @@ from .v45a_capacity import MODEL_SHA256 as V4_MODEL_SHA256
 CAP_V4=0x4D5A
 from .snapshot import SystemSnapshot
 from .telemetry import OfflineTelemetrySession, build_offline_envelope
+from .collectors.rainy_battery import is_padded_wired_battery_notification
 
 VID, PID, PAGE, USAGE, IFACE, RELEASE = v3.VID, v3.PID, v3.PAGE, v3.USAGE, v3.IFACE, v3.RELEASE
 ASSERTION = "I independently verified the installed 4D5A IPS image and original main 0.89"
@@ -60,6 +61,52 @@ def _caps(p):
 class _Boundary(v3._Boundary):
     # 4D5A reads visibility as a freshness barrier in any lease state.
     OWNER_QUERY_IDS = (serial.VISIBILITY_ID, serial.OWNER_ID)
+    FULL_METADATA_INTERVAL = 4.0
+
+    def _guard(self, *, write=False, metadata=False):
+        # Each call still performs the parent continuity, exact HID identity,
+        # boot-node and process checks. Only the expensive full PnP/location
+        # query is coalesced across adjacent operations on this same handle.
+        # Refresh only at operation boundaries, outside the ACK deadline.
+        # Failure never refreshes the timestamp or permits a report.
+        last = getattr(self, "_last_full_metadata", None)
+        full = metadata and (last is None or time.monotonic() - last >= self.FULL_METADATA_INTERVAL)
+        super()._guard(write=write, metadata=full)
+        if full:
+            self._last_full_metadata = time.monotonic()
+
+    def read_report(self, timeout_ms):
+        # A valid asynchronous battery notification is not the outstanding E4.
+        # Keep reading within the original window; never resend the request.
+        require(1 <= timeout_ms <= 250, "invalid read timeout")
+        end = time.monotonic() + timeout_ms / 1000
+        while time.monotonic() < end:
+            raw = super().read_report(max(1, min(timeout_ms, int((end-time.monotonic())*1000))))
+            if raw is None or not is_padded_wired_battery_notification(raw):
+                return raw
+        return None
+
+    def permit_fresh_enter_after_busy(self, transport):
+        # Original 4D5A firmware returns BUSY before assigning a session
+        # or requesting ENTER when native LCD DMA is still active. A fresh
+        # request is safe only after that exact observed refusal, never
+        # after timeout, malformed ACK, partial write, or a live lease.
+        trace = transport.protocol_traces[-1] if transport.protocol_traces else {}
+        acks = trace.get("acks", ())
+        commands = trace.get("commands", ())
+        busy_retries = getattr(self, "_busy_enter_retries", 0)
+        require(self.owner is transport and self.enter_attempted and transport.connected
+                and not transport.armed and self.last_id1_sequence is None
+                and busy_retries < 2 and trace.get("phase") == "enter"
+                and trace.get("result") == "ENTER refused (02)"
+                and [c["id"] for c in commands] == [5, 7, 4]
+                and len(acks) >= 3 and acks[-1].get("status") == 2
+                and acks[-1].get("value") == 4 and acks[-1].get("raw_received") is True
+                and any(a.get("status") == 0xef and a.get("value") in (0, 2) for a in acks[:-1]),
+                "no proven BUSY refusal or retry budget exhausted")
+        self._guard(metadata=True)
+        self._busy_enter_retries = busy_retries + 1
+        self.enter_attempted = False
 
 
 class _Live45ATransport(v3._LiveV3Transport):
@@ -102,6 +149,24 @@ def _open_live(p, *, explicit_live=False):
         v3._active = None
         handle.close()
         raise
+
+
+def _enter_when_ready(t, *, max_checks=20, pause=time.sleep):
+    # Native animation and ENTER can race even after a fresh owner check.
+    # Never retry a command with uncertain delivery; only a checked BUSY
+    # refusal, or a read-only precondition rejection before any ENTER.
+    require(type(max_checks) is int and 1 <= max_checks <= 20, "bounded entry checks")
+    for _ in range(max_checks):
+        try:
+            return t.enter_monitor()
+        except MonitorTransportError as exc:
+            b = t._io
+            if b.enter_attempted and str(exc) == "ENTER refused (02)":
+                b.permit_fresh_enter_after_busy(t)
+            elif b.enter_attempted or str(exc) != "current owner blocks monitor entry":
+                raise
+            pause(.12)
+    raise MonitorTransportError("native LCD remained busy; no accepted ENTER")
 
 
 def main(argv=None):
@@ -149,7 +214,7 @@ def main(argv=None):
                               "dma_or_panel_verified": False}), flush=True)
             return 0
         from .collectors import collect_snapshot
-        t.enter_monitor()
+        _enter_when_ready(t)
 
         # EXIT on clean completion or Ctrl+C outside an uncertain command.
         # Catch interrupts after successful frame only via a controlled sleep.
