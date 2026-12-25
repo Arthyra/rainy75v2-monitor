@@ -196,3 +196,7 @@ The normal CLI remains dry-run/preview only. The separate experimental Windows w
 The experimental Windows x64 package and source rebuild instructions are in [docs/portable.md](docs/portable.md). The application launches idle by default and does not include device firmware or proprietary artwork.
 
 The [V4 offline preflight](firmware/ips-monitor-original-cat-v4/preflight/README.md) independently reconstructs the exact D technical placeholder and assets, verifies known offline model behavior, and documents the remaining physical storage/ownership gate. No V4 physical activation is approved.
+
+A separate [4D57 storage/owner experiment](firmware/ips-monitor-original-cat-v4/storage-experiment/README.md) adds offline-tested CAT/S1 transaction gating and a read-only owner-status model, without modifying the known 4D56 source or opening a physical gate. Do not apply it to the deployed V3. The [separate V4 native page correction](firmware/ips-monitor-original-cat-v4/native-page-gap/README.md) covers BE17 in both 4D56-D and the combined 4D57 storage model.
+
+The separate [native screen recovery and BE17 monitor-ownership regression note](docs/v3-native-screen-recovery.md) explains an observed recovered screen issue and the independently verified native page-transition defect. The historical physical V3 remains unchanged.

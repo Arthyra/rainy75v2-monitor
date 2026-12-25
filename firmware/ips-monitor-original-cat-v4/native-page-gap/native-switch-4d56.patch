@@ -1,0 +1,155 @@
+--- a/monitor_ips.c
++++ b/monitor_ips.c
+@@ -177,7 +177,13 @@
+  * calculate original pixels and retain their state. Only the physical output
+  * boundaries are suppressed while an explicit live telemetry session is active. */
+ void rainy_hook_gui(void){if(!cat_owner_active())((void(*)(void))0x0802dca9u)();}
+-void rainy_hook_misc(void){((void(*)(void))0x0805b031u)();}
++void rainy_hook_misc(void){
++ /* The native BE17 fade worker selects the pending page after 55 ms.
++  * Never let it invalidate a borrowed cat surface or in-flight strip. */
++ if(LCD_BUSY&&*(volatile uint8_t*)0x2003edb3==1&&
++    (cat_owner_active()||overlay_drawn||exit_requested||page_pending))return;
++ ((void(*)(void))0x0805b031u)();
++}
+ /* Native page selection outside the application upload UART path.
+  * If selector falls back to the same page, current root still needs repaint. */
+ void rainy_hook_select_mode(uint32_t page){
+@@ -186,6 +192,18 @@
+  cat_owner_pause();
+  ((void(*)(uint32_t))0x0805a8f5u)(page);
+ }
++/* BE17 immediately commands stock fade, then the misc worker selects
++ * at 0x0805b064; both routes use the same native ownership boundary.
++ * Calling the original fade routine preserves stock timing/persistence. */
++void rainy_hook_page_command(uint32_t page){
++ if(armed||enter_requested||overlay_drawn)request_native_exit();
++ ((void(*)(uint32_t))0x0805ad43u)(page);
++ /* Stock has now resolved the actual target. Do not free while DMA busy;
++  * cat_owner_step and delayed selector handle that case after idle. */
++ if(cat_owner_active()&&!LCD_BUSY&&*(volatile uint8_t*)0x2003edb3==1&&
++    *(volatile uint8_t*)0x2003edb7!=2u)cat_owner_pause();
++}
++void rainy_hook_delayed_select_mode(uint32_t page){rainy_hook_select_mode(page);}
+ void rainy_hook_cached_draw(uint16_t x,uint16_t y,uint16_t w,uint16_t h,const uint8_t *p){
+  if(active_overlay()||cat_owner_active())return; /* both native direct wallpaper call sites */
+  original_draw(x,y,w,h,p);
+--- a/test_v4_full_model.py
++++ b/test_v4_full_model.py
+@@ -10,7 +10,8 @@
+        "misc":(0x0807a764,0x0805b030),"draw":(0x0805b282,0x0805d6f2),
+        "initial_draw":(0x0805ac1a,0x0805d6f2),
+        "lvgl_flush":(0x0807ad3c,0x0805d68a),
+-       "select_mode":(0x0805ad30,0x0805a8f4),"native_key":(0x0805b462,0x0805ac72),"native_status":(0x0805b53a,0x0805ae0a)}
++       "select_mode":(0x0805ad30,0x0805a8f4),"native_key":(0x0805b462,0x0805ac72),"native_status":(0x0805b53a,0x0805ae0a),
++       "page_command":(0x0805b4ec,0x0805ad42),"delayed_select_mode":(0x0805b064,0x0805a8f4)}
+ def bl(src,dest):
+     v=((dest&~1)-src-4)&0x1ffffff;s=v>>24;i1=(v>>23)&1;i2=(v>>22)&1
+     return struct.pack("<HH",0xf000|s<<10|(v>>12)&1023,0xd000|((~(i1^s))&1)<<13|((~(i2^s))&1)<<11|(v>>1)&2047)
+--- a/stress_v4_full_model.py
++++ b/stress_v4_full_model.py
+@@ -15,7 +15,7 @@
+ from unicorn.arm_const import *
+ from test_v4_full_model import BASE, SITES, build, body, crc
+ 
+-MODEL_SHAS={"C":"a959af6e7b71e098d9686f37f02c0e2b4358ce938a1e5724aa40c8e39701b494","D":"8248d82960a33d3c790a2b308e54a91ace5cd7445a794603ef60a9efcd3af919"}
++MODEL_SHAS={"C":"a959af6e7b71e098d9686f37f02c0e2b4358ce938a1e5724aa40c8e39701b494","D":"60e0d5840fc4a0f5fe0f78f7fb01662ef4e77a39bc78ca8259de38233a41ff35"}
+ 
+ def stress(image,model_sha):
+  if hashlib.sha256(image).hexdigest()!=model_sha:
+--- /dev/null
++++ b/test_native_switch_arm.py
+@@ -0,0 +1,93 @@
++"""Exact native BE17/BE16 dispatch and delayed stock selector ARM model.
++No hardware calls, no file mutation; native LCD/FS/PWM/persistence boundary stubs.
++"""
++from pathlib import Path
++import argparse,struct,json
++from unicorn import UC_HOOK_CODE
++from unicorn.arm_const import *
++from test_original_cat_model import Model
++from test_v4_full_model import build,body
++STATE=0x2003eda0;STOP=0x08000100
++class NativeModel(Model):
++ def __init__(self,image,assets,combined=True):
++  self.pwm=[];self.persist=[]
++  super().__init__(image,assets,combined)
++  for a in (0x0803a2c2,0x0805b7f4,0x0805ae5c,0x0805b606,0x080595fc):
++   self.u.hook_add(UC_HOOK_CODE,self.stub,begin=a,end=a)
++  self.put(STATE+0xc,20,1);self.put(STATE+0x16,20,1)
++ def stub(self,u,at,size,d):
++  # Let the real stock misc fade state machine execute.
++  if at==0x0805b030:return
++  if at==0x0803a2c2:result=(self.now-u.reg_read(UC_ARM_REG_R0))&0xffffffff
++  elif at==0x0805b7f4:
++   self.pwm.append(tuple(u.reg_read(r) for r in (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2)));result=0
++  elif at==0x0805ae5c:
++   self.persist.append((self.get(STATE+0xc,1),self.get(STATE+0xd,1)));result=0
++  elif at==0x0805b606:result=0
++  elif at==0x080595fc:result=1 # synthetic known existing marked S1
++  else:return super().stub(u,at,size,d)
++  u.reg_write(UC_ARM_REG_R0,result);u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR))
++ def native(self,sub,mode):
++  packet=bytes([0xbe,sub,6,mode,0,0xed]);self.u.mem_write(self.pkt,packet)
++  self.call(0x0805b400,self.pkt,len(packet))
++ def call(self,addr,*args):
++  for i,r in enumerate((UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3)):
++   self.u.reg_write(r,args[i] if i<len(args) else 0)
++  self.u.reg_write(UC_ARM_REG_SP,self.stack);self.u.reg_write(UC_ARM_REG_LR,STOP|1)
++  self.u.emu_start(addr|1,STOP,count=6000000)
++  assert self.u.reg_read(UC_ARM_REG_PC)&~1==STOP,hex(addr)
++ def misc(self):
++  if self.combined:self.site('misc')
++  else:self.call(0x0805b030)
++ def page(self,i):
++  self.select(i);self.put(STATE+0xd,i,1)
++  if i<2:self.put(0x2003ede8,0)
++def ordinary(m):
++ m.page(1)
++ m.native(0x16,2);assert m.get(STATE+0xc,1)==0 and m.get(STATE+0x16,1)==0
++ m.native(0x16,1);assert m.get(STATE+0xc,1)==20 and m.get(STATE+0x16,1)==20
++ m.native(0x17,2);assert m.get(STATE+0xd,1)==0 and m.get(STATE+0x13,1)==1
++ m.now+=56;m.misc();assert m.pages[-1]==0 and m.get(STATE+0x13,1)==2
++ m.native(0x17,1);assert m.get(STATE+0xd,1)==1 and m.get(STATE+0x13,1)==1
++ m.now+=56;m.misc();assert m.pages[-1]==1
++ m.now+=2100;m.misc();assert m.persist[-1]==(20,1)
++ return dict(pwm=m.pwm,pages=m.pages,persist_callbacks=m.persist)
++def test(stock,image,assets,cap):
++ old=ordinary(NativeModel(stock,assets,False));new=ordinary(NativeModel(image,assets));assert old==new
++ # Actual stock BE17 while monitor strip DMA is pending. Native persistence
++ # must not run selector until safe; no further monitor strip may be issued.
++ m=NativeModel(image,assets);m.page(1)
++ assert m.req(4,struct.pack('<I',0x89abcdef))==(0xa8,cap)
++ assert m.req(1,body(1,0))==(0,1);m.site('image');assert m.req(5)==(0xe1,1) and m.dma
++ baseline=len(m.draws)
++ m.native(0x17,2);assert m.req(5)==(0xe3,0)
++ m.site('image');assert len(m.draws)==baseline
++ m.now+=56;m.misc();assert not m.pages and m.get(STATE+0x13,1)==1
++ m.finish();m.misc();assert m.pages==[0] and m.get(STATE+0x13,1)==2
++ m.tick(2);assert m.req(5)==(0xe3,0)
++ m.native(0x17,1);m.now+=56;m.misc();assert m.pages[-1]==1
++ m.guard()
++ # Active real original-cat renderer with its borrowed native framebuffer.
++ c=NativeModel(image,assets);c.page(2);c.tick(12);assert c.blocks
++ c.now+=100
++ for _ in range(8):
++  c.site('image')
++  if c.dma:break
++ assert c.dma
++ c.native(0x17,2);assert c.get(STATE+0xd,1)==1 and c.get(STATE+0x13,1)==1
++ assert c.blocks and not c.pages
++ c.now+=56;c.misc();assert not c.pages and c.blocks and c.get(STATE+0x13,1)==1
++ c.finish();c.misc();assert c.pages==[1] and not c.blocks and c.wiped==1
++ c.tick(2);assert not c.blocks
++ c.guard()
++ if cap==0x4d57:
++  l=NativeModel(image,assets);l.page(1);assert l.req(8)==(0,8);l.tick();assert l.req(9)==(0xf2,0)
++  l.native(0x17,2);assert l.get(STATE+0xd,1)==1 and l.get(STATE+0x13,1)==0
++  assert l.req(7)==(0xef,4)
++  l.native(0x16,2);assert l.get(STATE+0xc,1)==0 and l.req(9)==(0xf2,0)
++  l.native(0x16,1);assert l.get(STATE+0xc,1)==20 and l.req(9)==(0xf2,0)
++ return dict(native_brightness_and_persistence_equal=old,monitor_immediate_E3=True,next_monitor_strip_blocked=True,real_stock_fade_deferred_until_DMA_idle=True,real_cat_DMA_ownership_and_wipe=True,storage_native_page_locked=cap==0x4d57,storage_native_brightness_still_delegates=cap==0x4d57,physical_io=False)
++if __name__=='__main__':
++ p=argparse.ArgumentParser();p.add_argument('--stock',type=Path,required=True);p.add_argument('--elf',type=Path,required=True);p.add_argument('--assets',type=Path,required=True);p.add_argument('--cap',choices=['4d56','4d57'],required=True);a=p.parse_args()
++ stock=a.stock.read_bytes();image,m,_=build(stock,a.elf.read_bytes())
++ print(json.dumps(dict(manifest=m,results=test(stock,image,a.assets.read_bytes(),int(a.cap,16))),indent=2))

@@ -1,0 +1,44 @@
+{
+  "stock_sha": "32defab7902e57eb972a577fc6cbf3a7e57bc772d59b99f11038370412b77f41",
+  "actual_machine_code": true,
+  "names": {
+    "CAT     BIN": "CAT.BIN",
+    "S1      GIF": "S1.GIF",
+    "S2      BMP": "S2.BMP"
+  },
+  "invalid_names_rejected": 3,
+  "dispatch": [
+    {
+      "stock_sub": 1,
+      "frame_bytes": 28,
+      "exact_native_handler_entry": "0x8059868"
+    },
+    {
+      "stock_sub": 2,
+      "frame_bytes": 243,
+      "exact_native_handler_entry": "0x8059ab2"
+    },
+    {
+      "stock_sub": 3,
+      "frame_bytes": 13,
+      "exact_native_handler_entry": "0x8059ca0"
+    },
+    {
+      "stock_sub": 4,
+      "frame_bytes": 11,
+      "exact_native_handler_entry": "0x8059eb6"
+    },
+    {
+      "stock_sub": 10,
+      "frame_bytes": 11,
+      "exact_native_handler_entry": "0x805a128"
+    },
+    {
+      "stock_sub": 11,
+      "frame_bytes": 11,
+      "exact_native_handler_entry": "0x805a310"
+    }
+  ],
+  "stopped_before_native_FAT_mutation": true,
+  "physical_io": false
+}

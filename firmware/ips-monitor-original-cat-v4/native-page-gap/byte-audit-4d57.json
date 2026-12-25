@@ -1,0 +1,14 @@
+{
+  "text_bytes": 22436,
+  "bss_bytes": 3236,
+  "model_sha256": "8319a9dd5b21f4c91d27ed6d8c7bc13a1c2558a9f83bf83e33ac2890fe0e54d9",
+  "elf_sha256": "661f77a1de54b21230ebb9d20a03a6706cd478a86bebd7e0aea0524103958819",
+  "model_bytes": 540672,
+  "original_bytes_changed": 45,
+  "hook_sites": 13,
+  "code_end_exclusive": "0x80857a4",
+  "state_end_exclusive": "0x2005fca4",
+  "stock_padding_ff": true,
+  "code_padding_ff": true,
+  "physical_io": false
+}

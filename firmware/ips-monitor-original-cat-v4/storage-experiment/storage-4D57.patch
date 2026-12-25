@@ -1,0 +1,501 @@
+--- a/monitor_ips.c
++++ b/monitor_ips.c
+@@ -12,7 +12,7 @@
+ #define LCD_BUSY U32(0x20001c6c)
+ #define CAP_OP 31u
+ #define CAP_STATUS 0xa7u
+-#define CAP_VALUE 0x4d56u /* explicit standalone monitor */
++#define CAP_VALUE 0x4d57u /* separate offline storage-guard experiment */
+ #define ENTER_STATUS 0xa8u
+ #define QUEUED 0u
+ #define DONE 1u
+@@ -37,19 +37,34 @@
+ static volatile uint8_t overlay_drawn, restore_pending;
+ static volatile uint8_t page_pending;
+ static uint32_t pending_page;
++/* Experimental owner lock. No physical transport is supplied.
++ * Timeouts never guess that stock FAT has closed its transaction. */
++enum { ST_IDLE, ST_PAUSING, ST_READY, ST_WRITING, ST_VERIFY, ST_COMPLETE, ST_FAILED, ST_ABORTED };
++static volatile uint8_t storage_state,storage_file;
++static uint16_t storage_seq,storage_crc;
++static uint32_t storage_offset,storage_last;
++static const uint32_t asset_sizes[]={626800u,12164u};
++static const uint16_t asset_crcs[]={37487u,18715u};
++static const uint32_t asset_crc32[]={0x9148de6au,0x3eabce1bu};
++static const char asset_names[][12]={"CAT     BIN","S1      GIF"};
++static const char *const asset_paths[]={"CAT.BIN","S1.GIF"};
++#define STORAGE_TIMEOUT 30000u
++/* Stock0.02 dispatcher 0x080596ac, scratch base 0x20000b04+0x10c. */
++#define STOCK_UPLOAD_ACTIVE (*(volatile uint8_t*)0x20000c10)
++
+ extern uint8_t __live_bss_start__, __live_bss_end__;
+ static uint32_t now_ms(void){return ((uint32_t(*)(void))0x0803a2bbu)();}
+ static inline void barrier(void){__asm__ volatile("":::"memory");}
+ static uint16_t rd16(const uint8_t *p){return (uint16_t)(p[0]|(uint16_t)p[1]<<8);}
+ static uint32_t rd32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
+-static uint16_t crc16(const uint8_t *p,unsigned n){
+- uint16_t c=0xffff;
++static uint16_t crc16_from(uint16_t c,const uint8_t *p,unsigned n){
+  while(n--){c^=(uint16_t)((uint16_t)*p++<<8);for(unsigned i=0;i<8;i++)c=(uint16_t)((c<<1)^(c&0x8000u?0x1021u:0u));}
+  return c;
+ }
++static uint16_t crc16(const uint8_t *p,unsigned n){return crc16_from(0xffff,p,n);}
+ static int valid_outer(const uint8_t *p,unsigned n){
+  unsigned sum=0;
+- if(n<11||n>241||p[0]!=0xbe||p[1]!=0x1a||p[2]!=n||p[7]!=0||p[n-1]!=0xed)return 0;
++ if(n<11||n>243||p[0]!=0xbe||p[1]!=0x1a||p[2]!=n||p[7]!=0||p[n-1]!=0xed)return 0;
+  for(unsigned i=3;i<n-3;i++)sum+=p[i];
+  return (uint16_t)sum==rd16(p+n-3);
+ }
+@@ -75,7 +90,7 @@
+  ((void(*)(uint16_t,uint16_t,uint16_t,uint16_t,const uint8_t*))0x0805d6f3u)(x,y,w,h,p);
+ }
+ static void clear_surface(void){surface_at=object_at=0;overlay_drawn=restore_pending=0;}
+-static int active_overlay(void){return armed&&!exit_requested&&monitor_state_snapshot(&state)!=0;}
++static int active_overlay(void){return !storage_state&&armed&&!exit_requested&&monitor_state_snapshot(&state)!=0;}
+ static int ram_pointer(uint32_t ptr,unsigned size){return !(ptr&3u)&&ptr>=0x20000000u&&ptr<=0x2005f000u-size;}
+ static void restore_native(void){
+  if(cat_owner_marked())return; /* reattach and repaint exact native cat, never cached mutated GIF */
+@@ -132,6 +147,62 @@
+   disarm(1);return;
+  }
+ }
++static int storage_native_idle(void){
++ /* Require user already on non-GIF native page 1, with no retained GIF
++  * object or transition. We never silently select a page to get this. */
++ return !LCD_BUSY && !original_object() && U32(0x2003ede8)==0 &&
++        *(volatile uint8_t*)0x2003edb2==1 && *(volatile uint8_t*)0x2003edb3==0;
++}
++static void storage_fail(void){storage_state=ST_FAILED;}
++static void storage_worker(uint32_t now){
++ if(storage_state==ST_PAUSING){
++  if(!storage_native_idle()||STOCK_UPLOAD_ACTIVE){if((uint32_t)(now-storage_last)>=STORAGE_TIMEOUT)storage_fail();return;}
++  disarm(0);cat_owner_pause();
++  if(!cat_owner_storage_closed()){storage_fail();return;}
++  storage_state=ST_READY;storage_last=now;return;
++ }
++ if(storage_state==ST_VERIFY){
++  if(STOCK_UPLOAD_ACTIVE){storage_fail();return;}
++  if(!storage_native_idle()){if((uint32_t)(now-storage_last)>=STORAGE_TIMEOUT)storage_fail();return;}
++  unsigned i=storage_file;
++  if(!cat_owner_verify_file(asset_paths[i],asset_sizes[i],asset_crc32[i])){storage_fail();return;}
++  storage_file++;
++  storage_state=storage_file==2?ST_COMPLETE:ST_READY;storage_last=now_ms();return;
++ }
++ if((storage_state==ST_READY||storage_state==ST_WRITING)&&(uint32_t)(now-storage_last)>=STORAGE_TIMEOUT)storage_fail();
++}
++static int storage_legacy(const uint8_t *p,unsigned n){
++ unsigned sub=p[3];
++ if(!storage_state)return 0;
++ if((storage_state==ST_READY||storage_state==ST_WRITING)&&(uint32_t)(now_ms()-storage_last)>=STORAGE_TIMEOUT)storage_fail();
++ /* Block all non-storage stock operations that could open/select media.
++  * Only known read-only directory queries pass, when not writing/reading. */
++ if((sub==10||sub==11)&&storage_state==ST_COMPLETE&&n==11&&valid_outer(p,n)&&p[6]==0)return 0;
++ if(storage_state==ST_VERIFY){ack(BUSY,0);return 1;} /* worker alone owns FAT readback */
++ if(sub==4&&n==11&&valid_outer(p,n)&&!p[4]&&!p[5]&&!p[6]&&
++    storage_state!=ST_PAUSING&&storage_state!=ST_ABORTED&&!LCD_BUSY){
++  storage_state=ST_ABORTED;
++  return 0; /* original stock abort; ACK is stock, not a fabricated success */
++ }
++ if(LCD_BUSY){ack(BUSY,0);return 1;}
++ if((storage_state==ST_READY&&(!storage_native_idle()||STOCK_UPLOAD_ACTIVE))||(storage_state==ST_WRITING&&!STOCK_UPLOAD_ACTIVE)){storage_fail();ack(BUSY,0);return 1;}
++ if(storage_state==ST_ABORTED){ack(BUSY,0);return 1;}
++ if(!valid_outer(p,n)||storage_file>=2){storage_fail();ack(FORMAT,0);return 1;}
++ unsigned i=storage_file;
++ if(sub==1&&storage_state==ST_READY&&n==28&&!p[4]&&!p[5]&&!p[6]){
++  unsigned same=1;for(unsigned k=0;k<11;k++)same &= p[8+k]==(uint8_t)asset_names[i][k];
++  if(same&&rd32(p+19)==asset_sizes[i]&&rd16(p+23)==asset_crcs[i]){
++   storage_offset=storage_seq=0;storage_crc=0xffff;storage_state=ST_WRITING;storage_last=now_ms();return 0;
++  }
++ }else if(sub==2&&storage_state==ST_WRITING&&!p[6]&&rd16(p+4)==storage_seq){
++  unsigned remain=asset_sizes[i]-storage_offset,want=remain>232u?232u:remain;
++  if(want&&n==11u+want){storage_crc=crc16_from(storage_crc,p+8,want);storage_offset+=want;storage_seq++;storage_last=now_ms();return 0;}
++ }else if(sub==3&&storage_state==ST_WRITING&&n==13&&!p[4]&&!p[5]&&!p[6]&&
++   storage_offset==asset_sizes[i]&&rd16(p+8)==asset_crcs[i]&&storage_crc==asset_crcs[i]){
++  storage_state=ST_VERIFY;storage_last=now_ms();return 0;
++ }
++ storage_fail();ack(FORMAT,0);return 1;
++}
+ int rainy_hook_start(void){
+  for(volatile uint8_t *p=&__live_bss_start__;p<&__live_bss_end__;p++)*p=0;
+  monitor_state_init(&state);
+@@ -140,6 +211,20 @@
+ void rainy_hook_ips(const uint8_t *p,uint16_t n){
+  if(!p||n<4)return;
+  if(p[3]!=13||n<5||p[4]!=CAP_OP){
++  if(storage_state){
++   if(storage_legacy(p,n))return;
++   ((void(*)(const uint8_t*,uint16_t))0x080596adu)(p,n);
++   /* Do not infer a successful stock ACK. At least independently check that
++    * the native upload state changed as expected; readback and external ACK
++    * are still required. Stock BEGIN temporarily tears down native page. */
++   if((p[3]==1&&storage_state==ST_WRITING&&!STOCK_UPLOAD_ACTIVE)||
++      (p[3]==3&&storage_state==ST_VERIFY&&STOCK_UPLOAD_ACTIVE))storage_fail();
++   return;
++  }
++  if(p[3]==1&&n==28&&valid_outer(p,n)){
++   unsigned same=1;for(unsigned k=0;k<11;k++){unsigned c=p[8+k];if(c>='a'&&c<='z')c-=32;same &= c==(uint8_t)asset_names[0][k];}
++   if(same){ack(FORMAT,0);return;}
++  }
+   if(p[3]!=13&&(p[3]==1||p[3]==2||p[3]==3||p[3]==4||p[3]==12)){
+    if(cat_owner_active()&&LCD_BUSY){ack(BUSY,0);return;}
+    request_native_exit();cat_owner_pause();
+@@ -149,6 +234,23 @@
+  if(!valid_outer(p,n)){ack(FORMAT,0);return;}
+  uint16_t id=rd16(p+5);
+  if(id==0&&n==11){ack(CAP_STATUS,CAP_VALUE);return;}
++ if(id==7&&n==11){
++  /* Only current owner/transition, not inferred native page or key state. */
++  unsigned owner=storage_state?4u:(exit_requested||restore_pending||page_pending||enter_requested||LCD_BUSY||(armed&&!active_overlay()))?3u:active_overlay()?1u:cat_owner_active()?2u:0u;
++  ack(0xef,owner);return;
++ }
++ if(id==8&&n==11){
++  if(storage_state||armed||enter_requested||exit_requested||restore_pending||overlay_drawn||page_pending||STOCK_UPLOAD_ACTIVE||!storage_native_idle()){ack(BUSY,8);return;}
++  storage_state=ST_PAUSING;storage_file=0;storage_last=now_ms();ack(QUEUED,8);return;
++ }
++ if(id==9&&n==11){ack(0xf0u+storage_state,storage_file);return;}
++ /* Resume only after exact two on-disk CRCs, or after explicit stock abort
++  * then operator-directed recovery. Failure/timeouts never resume themselves.
++  * Aborted state deliberately remains locked until reboot/recovery; no proof
++  * of stock FAT abort result can be inferred inside this hook. */
++ if(id==10&&n==11&&storage_state==ST_COMPLETE&&storage_native_idle()){storage_state=ST_IDLE;ack(DONE,10);return;}
++ if(storage_state){ack(BUSY,id);return;}
++
+  if(id==2&&n==11){if(!exit_requested)exit_requested=1;armed=0;enter_requested=0;pending_ready=0;ack(DONE,2);return;}
+  if(id==3&&n==11){if(!armed&&!enter_requested){ack(UNARMED,0);return;}if(pending_ready){ack(BUSY,rd16(pending+6));return;}if(!processed_valid){ack(FORMAT,0);return;}ack(STATUS_BASE|(processed_status&15u),processed_seq);return;}
+  if(id==5&&n==11){
+@@ -176,25 +278,26 @@
+ /* Stock GUI/misc continue even during standalone monitor. Native draw events
+  * calculate original pixels and retain their state. Only the physical output
+  * boundaries are suppressed while an explicit live telemetry session is active. */
+-void rainy_hook_gui(void){if(!cat_owner_active())((void(*)(void))0x0802dca9u)();}
+-void rainy_hook_misc(void){((void(*)(void))0x0805b031u)();}
++void rainy_hook_gui(void){if(!storage_state&&!cat_owner_active())((void(*)(void))0x0802dca9u)();}
++void rainy_hook_misc(void){if(!storage_state)((void(*)(void))0x0805b031u)();}
+ /* Native page selection outside the application upload UART path.
+  * If selector falls back to the same page, current root still needs repaint. */
+ void rainy_hook_select_mode(uint32_t page){
++ if(storage_state)return;
+  if(armed||enter_requested||overlay_drawn)request_native_exit();
+  if(cat_owner_active()&&LCD_BUSY){pending_page=page;barrier();page_pending=1;return;}
+  cat_owner_pause();
+  ((void(*)(uint32_t))0x0805a8f5u)(page);
+ }
+ void rainy_hook_cached_draw(uint16_t x,uint16_t y,uint16_t w,uint16_t h,const uint8_t *p){
+- if(active_overlay()||cat_owner_active())return; /* both native direct wallpaper call sites */
++ if(storage_state||active_overlay()||cat_owner_active())return; /* both native direct wallpaper call sites */
+  original_draw(x,y,w,h,p);
+ }
+ void rainy_hook_initial_draw(uint16_t x,uint16_t y,uint16_t w,uint16_t h,const uint8_t *p){
+  rainy_hook_cached_draw(x,y,w,h,p);
+ }
+ void rainy_hook_lvgl_flush(uint16_t x,uint16_t y,uint16_t w,uint16_t h,const uint8_t *p){
+- if(active_overlay()||cat_owner_active()){
++ if(storage_state||active_overlay()||cat_owner_active()){
+   /* 0x0807ad16 has already saved raw LVGL driver pointer at 0x20001c68.
+    * A suppressed physical transfer must still release LVGL's draw buffer,
+    * using the exact same stock flush-ready callback as DMA completion. */
+@@ -210,6 +313,7 @@
+ }
+ void rainy_hook_image(void){
+  uint32_t now=now_ms();
++ if(storage_state){storage_worker(now);return;}
+  if(page_pending){if(LCD_BUSY)return;uint32_t page=pending_page;page_pending=0;cat_owner_pause();((void(*)(uint32_t))0x0805a8f5u)(page);}
+  if(enter_requested)cat_owner_pause();
+  service(now);
+--- a/cat_owner.c
++++ b/cat_owner.c
+@@ -92,6 +92,7 @@
+ /* Shared storage is only used after monitor DMA has released the strip. */
+ #define history_ring shared_draw_buffer
+ static u32 fault_object;
++static u8 storage_close_failed;
+ 
+ static u32 clock_ms(void)
+ {
+@@ -112,7 +113,7 @@
+     }
+     ui.cache_slots=0;
+     if (ui.file) {
+-        if (ui.file_open) CAT_FILE_CLOSE(ui.file);
++        if (ui.file_open && CAT_FILE_CLOSE(ui.file)) storage_close_failed=1;
+         CAT_FILE_FREE(ui.file);
+     }
+     ui.file=0;
+@@ -1245,3 +1246,29 @@
+     }
+     return 1;
+ }
++
++/* Read-only file verification using the original stock FAT API and existing
++ * allocator boundaries. The storage worker is sole owner; native GUI/image
++ * and cat reopen remain paused and LCD idle. No dynamic cache allocation. */
++int cat_owner_storage_closed(void){return !storage_close_failed&&!ui.file&&!ui.file_open&&!cat_metadata&&!cat_live;}
++int cat_owner_verify_file(const char *name,uint32_t expected_size,uint32_t expected_crc){
++ if(LCD_BUSY||!cat_owner_storage_closed())return 0;
++ u8 *file=CAT_FILE_ALLOC(FIL_BYTES),*buffer=CAT_FILE_ALLOC(512);
++ int ok=0,opened=0;
++ if(!file||!buffer)goto done;
++ for(unsigned i=0;i<FIL_BYTES;i++)file[i]=0;
++ if(CAT_FILE_OPEN(file,name,1))goto done;
++ opened=1;
++ if(((u32*)file)[3]!=expected_size)goto done;
++ u32 crc=0xffffffffu;
++ for(unsigned offset=0;offset<expected_size;){
++  unsigned count=0,want=expected_size-offset;if(want>512)want=512;
++  if(CAT_FILE_READ(file,buffer,want,&count)||count!=want)goto done;
++  crc=crc32_update(crc,buffer,want);offset+=want;
++ }
++ ok=~crc==expected_crc;
++done:
++ if(opened&&CAT_FILE_CLOSE(file)){storage_close_failed=1;ok=0;}
++ if(buffer)CAT_FILE_FREE(buffer);if(file)CAT_FILE_FREE(file);
++ return ok;
++}
+--- a/cat_owner.h
++++ b/cat_owner.h
+@@ -8,4 +8,6 @@
+ void cat_owner_pause(void);
+ void cat_owner_key(int key,unsigned raw5,unsigned raw6);
+ void cat_owner_status(unsigned battery,unsigned charge,unsigned mode);
++int cat_owner_storage_closed(void);
++int cat_owner_verify_file(const char *name,uint32_t expected_size,uint32_t expected_crc);
+ #endif
+--- a/cat_owner_stub.c
++++ b/cat_owner_stub.c
+@@ -5,3 +5,6 @@
+ void cat_owner_pause(void){}
+ void cat_owner_key(int k,unsigned a,unsigned b){(void)k;(void)a;(void)b;}
+ void cat_owner_status(unsigned a,unsigned b,unsigned c){(void)a;(void)b;(void)c;}
++
++int cat_owner_storage_closed(void){return 0;}
++int cat_owner_verify_file(const char *n,uint32_t b,uint32_t c){(void)n;(void)b;(void)c;return 0;}
+--- a/test_v4_full_model.py
++++ b/test_v4_full_model.py
+@@ -105,7 +105,7 @@
+   r=bytes(ctx["acks"]);assert len(r)==8 and r[:4]==b"\xbe\x1a\x08\x0d" and r[-1]==0xed,r
+   return r[4],int.from_bytes(r[5:7],"little")
+  def enter():
+-  assert req(4,struct.pack("<I",0x89abcdef))==(0xa8,0x4d56)
++  assert req(4,struct.pack("<I",0x89abcdef))==(0xa8,0x4d57)
+   assert req(5)==(0xe0,0)
+  def send(seq,t):assert req(1,body(seq,t))==(0,seq)
+  def lvgl():
+@@ -115,7 +115,7 @@
+  put(0x40004c00,0x40);put(0x20001c68,driver);put(driver+12,drawbuf)
+  put(0x2004cbd8,0x20009000);put(0x20009000+0x10,root)
+  put(0x2003ede8,0);u.mem_write(stock_ptr,stock);site("start")
+- assert req(0)==(0xa7,0x4d56)
++ assert req(0)==(0xa7,0x4d57)
+  assert req(5)==(0xe3,0)
+  assert req(1,body(0,0))==(4,0)
+  lvgl();finish();assert bytes(ctx["lcd"])==stock
+--- a/test_original_cat_model.py
++++ b/test_original_cat_model.py
+@@ -15,7 +15,7 @@
+   self.obj=0x20010000;self.pix=self.obj+0x166c;self.stack=0x2000f000;self.pkt=0x20003000
+   self.blocks={};self.draws=[];self.screen=bytearray(110080);self.ack=[];self.dma=None;self.stock=0;self.pages=[];self.keys=[];self.opens=0;self.fail_read=False;self.fail_alloc=False;self.ready=0;self.wiped=0
+   self.put(0x40004c00,0x40);self.put(0x2004cbd8,0x20009000);self.put(0x20009010,0x20008000)
+-  self.guards=[(0x2005efc0,b'\xa5'*64),(0x2005fc90,b'\x5a'*(0x20060000-0x2005fc90))] if combined else []
++  self.guards=[(0x2005efc0,b'\xa5'*64),(0x2005fca4,b'\x5a'*(0x20060000-0x2005fca4))] if combined else []
+   for a,b in self.guards:self.u.mem_write(a,b)
+   for addr in (0x0803a2ba,0x08025c08,0x0802ab34,0x0803c804,0x0803d098,0x0803ccc8,0x0803d074,0x08036d40,0x0805d6f2,0x0805d68a,0x0805b244,0x0807a600,0x0802dca8,0x0805b030,0x080596ac,0x080305c2,0x0805a8f4,0x0805ac72,0x0805ae0a):
+    self.u.hook_add(UC_HOOK_CODE,self.stub,begin=addr,end=addr)
+@@ -114,8 +114,8 @@
+   frames.append(hashlib.sha256(new.screen).hexdigest())
+  new.guard()
+  # Cat->monitor->cat while S1 stays selected; owner releases all metadata/game.
+- assert new.req(0)==(0xa7,0x4d56)
+- assert new.req(4,struct.pack('<I',0x89abcdef))==(0xa8,0x4d56)
++ assert new.req(0)==(0xa7,0x4d57)
++ assert new.req(4,struct.pack('<I',0x89abcdef))==(0xa8,0x4d57)
+  assert new.req(1,body(7,0))==(0,7);new.tick(44)
+  assert new.req(5)==(0xe2,7) and not new.blocks and new.wiped==1
+  assert new.req(2)==(1,2);new.tick(15);assert new.blocks and new.req(5)==(0xe3,0)
+--- a/test_minimal_dashboard_arm.py
++++ b/test_minimal_dashboard_arm.py
+@@ -27,8 +27,8 @@
+  image,manifest,syms=build(stock,elf);out={}
+  for label,args in CASES.items():
+   m=Model(image,None)
+-  assert m.req(0)==(0xa7,0x4d56)
+-  assert m.req(4,struct.pack('<I',0x89abcdef))==(0xa8,0x4d56)
++  assert m.req(0)==(0xa7,0x4d57)
++  assert m.req(4,struct.pack('<I',0x89abcdef))==(0xa8,0x4d57)
+   framebody=body(*args);seq=struct.unpack_from('<H',framebody,6)[0]
+   assert m.req(1,framebody)==(0,seq);m.tick(44)
+   assert m.req(3)==(0xd0,seq) and m.req(5)==(0xe2,seq)
+--- a/stress_v4_full_model.py
++++ b/stress_v4_full_model.py
+@@ -15,7 +15,7 @@
+ from unicorn.arm_const import *
+ from test_v4_full_model import BASE, SITES, build, body, crc
+ 
+-MODEL_SHAS={"C":"a959af6e7b71e098d9686f37f02c0e2b4358ce938a1e5724aa40c8e39701b494","D":"8248d82960a33d3c790a2b308e54a91ace5cd7445a794603ef60a9efcd3af919"}
++MODEL_SHAS={"C":"a959af6e7b71e098d9686f37f02c0e2b4358ce938a1e5724aa40c8e39701b494","D":"5664e1c5d34250935b1f864166572cc02475c9fd4176d61758aab7e9041283c1"}
+ 
+ def stress(image,model_sha):
+  if hashlib.sha256(image).hexdigest()!=model_sha:
+@@ -73,7 +73,7 @@
+   r=bytes(ctx["acks"]);assert len(r)==8 and r[:4]==b"\xbe\x1a\x08\x0d" and r[-1]==0xed,r
+   return r[4],int.from_bytes(r[5:7],"little")
+  def enter():
+-  assert req(4,struct.pack("<I",0x89abcdef))==(0xa8,0x4d56)
++  assert req(4,struct.pack("<I",0x89abcdef))==(0xa8,0x4d57)
+   assert req(5)==(0xe0,0)
+  def send(seq,t):assert req(1,body(seq,t))==(0,seq)
+  def lvgl():
+@@ -83,7 +83,7 @@
+  put(0x40004c00,0x40);put(0x20001c68,driver);put(driver+12,drawbuf)
+  put(0x2004cbd8,0x20009000);put(0x20009000+0x10,root)
+  put(0x2003ede8,0);u.mem_write(stock_ptr,stock);site("start")
+- assert req(0)==(0xa7,0x4d56)
++ assert req(0)==(0xa7,0x4d57)
+  lvgl();finish()
+  enter()
+  traces=[]
+--- /dev/null
++++ b/test_storage_guard_arm.py
+@@ -0,0 +1,101 @@
++"""Offline ARM ownership/stock FAT boundary test, no actual hardware backend."""
++import argparse,struct,json,zlib
++from pathlib import Path
++from test_original_cat_model import Model
++from test_v4_full_model import build,crc,body
++from unicorn.arm_const import *
++class StorageModel(Model):
++ def __init__(self,image,files,**kw):
++  self.files=dict(files);self.tx=None;self.forwarded=[];self.fail_close=False;self.tamper=False
++  super().__init__(image,files.get("CAT.BIN"),**kw)
++ def stub(self,u,addr,size,data):
++  if addr==0x0803c804:
++   name=bytes(u.mem_read(u.reg_read(UC_ARM_REG_R1),12)).split(b"\0")[0].decode()
++   self.asset=self.files.get(name)
++  if addr==0x0803d074 and self.fail_close:
++   u.reg_write(UC_ARM_REG_R0,1);u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR));return
++  if addr==0x080596ac:
++   p=u.reg_read(UC_ARM_REG_R0);n=u.reg_read(UC_ARM_REG_R1);b=bytes(u.mem_read(p,n));sub=b[3]
++   self.forwarded.append(sub)
++   # Model boundary, not asserted real stock filesystem implementation.
++   if sub==1 and n==28:
++    name=b[8:16].decode().strip()+"."+b[16:19].decode();self.tx=[name,bytearray()];self.put(0x20000c10,1,1);self.put(0x2003edb2,0,1)
++   elif sub==2 and self.tx:self.tx[1].extend(b[8:-3])
++   elif sub==3 and self.tx:
++    name,blob=self.tx;self.files[name]=bytes(blob)
++    if self.tamper:self.files[name]=bytes([blob[0]^1])+bytes(blob[1:])
++    self.tx=None;self.put(0x20000c10,0,1);self.put(0x2003edb2,1,1)
++   elif sub==4:self.tx=None;self.put(0x20000c10,0,1);self.put(0x2003edb2,1,1)
++  return super().stub(u,addr,size,data)
++ def legacy(self,sub,seq=0,payload=b'',bad_checksum=False):
++  b=bytes((0xbe,0x1a,11+len(payload),sub,seq&255,seq>>8,0,0))+payload
++  b+=struct.pack("<H",(sum(b[3:])+bad_checksum)&65535)+b"\xed"
++  self.u.mem_write(self.pkt,b);self.ack.clear();count=len(self.forwarded);self.site('ips',self.pkt,len(b))
++  return len(self.forwarded)==count+1
++ def native(self):
++  self.select(1);self.put(0x2003ede8,0)
++ def pause(self):
++  assert self.req(8)==(0,8);self.tick();assert self.req(9)==(0xf2,0)
++def begin(m,name,data):
++ return m.legacy(1,payload=name+struct.pack("<IH",len(data),crc(data)))
++def install(m,name,data):
++ assert begin(m,name,data)
++ for seq,i in enumerate(range(0,len(data),232)):assert m.legacy(2,seq,data[i:i+232])
++ assert m.legacy(3,payload=struct.pack("<H",crc(data)));assert m.req(9)[0]==0xf4;assert not m.legacy(4);m.tick()
++def test(image,files):
++ cat,s1=files["CAT.BIN"],files["S1.GIF"];catname=b"CAT     BIN";s1name=b"S1      GIF"
++ assert len(cat)==626800 and zlib.crc32(cat)==0x9148de6a and len(s1)==12164 and zlib.crc32(s1)==0x3eabce1b
++ m=StorageModel(image,files);m.select();m.tick(12)
++ assert m.blocks and m.req(7)==(0xef,2) and m.req(8)==(2,8)
++ m.site('select_mode',1);m.tick();assert not m.blocks and m.wiped==1
++ m.native();assert m.req(7)==(0xef,0);m.put(0x20001c6c,1);assert m.req(7)==(0xef,3) and m.req(8)==(2,8);m.finish();m.pause();assert m.req(7)==(0xef,4)
++ assert m.req(4,struct.pack('<I',1))==(2,4)
++ assert m.req(1,body(1,0))==(2,1)
++ oldpages=list(m.pages);m.site('select_mode',2);m.tick();assert m.pages==oldpages and not m.blocks
++ install(m,catname,cat);assert m.req(9)==(0xf2,1)
++ install(m,s1name,s1);assert m.req(9)==(0xf5,2)
++ assert m.legacy(10);assert m.legacy(11)
++ assert m.req(10)==(1,10) and m.req(9)==(0xf0,2) and m.req(7)==(0xef,0)
++ assert m.files==files and len(m.forwarded)==2755+4+2
++ m.guard()
++ assert m.req(4,struct.pack('<I',1))==(0xa8,0x4d57)
++ assert m.req(7)==(0xef,3);assert m.req(1,body(1,0,1))==(0,1)
++ m.tick(44);assert m.req(7)==(0xef,1)
++ assert m.req(2)==(1,2);m.tick(2);assert m.req(7)==(0xef,0)
++ # Strict fail-closed and no unknown/native media forwarding.
++ for kind in ('wrongname','wrongseq','duplicate','short','checksum','unknown','crc','timeout','tamper','close','shortfile'):
++  q=StorageModel(image,files);q.native();q.pause()
++  if kind=='wrongname': assert not begin(q,b'S2      GIF',s1)
++  elif kind=='unknown':assert not q.legacy(12)
++  elif kind=='timeout':q.now+=30001;q.tick()
++  else:
++   assert begin(q,catname,cat)
++   if kind=='wrongseq':assert not q.legacy(2,1,cat[:232])
++   elif kind=='duplicate':assert q.legacy(2,0,cat[:232]);assert not q.legacy(2,0,cat[:232])
++   elif kind=='short':assert not q.legacy(2,0,cat[:231])
++   elif kind=='checksum':assert not q.legacy(2,0,cat[:232],True)
++   elif kind=='crc':assert not q.legacy(3,payload=b'\x00\x00')
++   else:
++    for seq,i in enumerate(range(0,len(cat),232)):assert q.legacy(2,seq,cat[i:i+232])
++    assert q.legacy(3,payload=struct.pack('<H',crc(cat)))
++    if kind=='tamper':q.files['CAT.BIN']=bytes([cat[0]^1])+cat[1:]
++    if kind=='close':q.fail_close=True
++    if kind=='shortfile':q.files['CAT.BIN']=cat[:-1]
++    q.tick()
++  assert q.req(9)[0]==0xf6,kind
++  assert q.req(10)==(2,10)
++  assert not q.legacy(1,payload=b'')
++  assert q.legacy(4) and q.req(9)[0]==0xf7
++  assert q.req(10)==(2,10)
++  # Explicit external reset is modeled by fresh initialized image; no auto reset.
++  r=StorageModel(image,q.files);r.native();assert r.req(9)==(0xf0,0)
++  r.site('select_mode',1);assert r.pages[-1]==1
++  q.guard()
++ # CAT.BIN direct bypass blocked when no session; other normal media unchanged.
++ q=StorageModel(image,files);q.native();assert not begin(q,catname,cat) and not begin(q,b'cat     bin',cat)
++ assert begin(q,b'S2      GIF',s1)
++ return {'storage_guard_exact_cat_s1':True,'native_page_and_dma_gate':True,'concurrent_monitor_and_native_selection_blocked':True,'fixed_two_files_full_data_delegated':2755,'stock_directory_query_after_verified':True,'strict_failure_cases':11,'abort_remains_locked_until_external_reinitialization':True,'ram_canaries':True,'stock_FAT_boundary_synthetic':True,'physical_io':False}
++if __name__=='__main__':
++ p=argparse.ArgumentParser();p.add_argument('--stock',type=Path,required=True);p.add_argument('--elf',type=Path,required=True);p.add_argument('--cat',type=Path,required=True);p.add_argument('--marker',type=Path,required=True);a=p.parse_args()
++ image,m,_=build(a.stock.read_bytes(),a.elf.read_bytes())
++ print(json.dumps(dict(manifest=m,**test(image,{'CAT.BIN':a.cat.read_bytes(),'S1.GIF':a.marker.read_bytes()})),indent=2))
+--- /dev/null
++++ b/test_stock_file_format.py
+@@ -0,0 +1,38 @@
++"""Execute stock IPS0.02 FAT-name validation and packet dispatch only.
++Stops before mutation handler bodies; no emulated file write and no physical I/O.
++"""
++import argparse,json,struct,hashlib
++from pathlib import Path
++from unicorn import Uc,UC_ARCH_ARM,UC_MODE_THUMB,UC_MODE_MCLASS,UC_HOOK_CODE
++from unicorn.arm_const import *
++from test_v4_full_model import BASE,STOCK_SHA
++TARGETS={1:0x08059868,2:0x08059ab2,3:0x08059ca0,4:0x08059eb6,10:0x0805a128,11:0x0805a310}
++def test(blob):
++ assert hashlib.sha256(blob).hexdigest()==STOCK_SHA
++ u=Uc(UC_ARCH_ARM,UC_MODE_THUMB|UC_MODE_MCLASS)
++ u.mem_map(0x08000000,0x100000);u.mem_write(BASE,blob)
++ u.mem_map(0x20000000,0x60000);src=0x20001000;dst=0x20001100;ret=BASE-4
++ def run(pc,a,b):
++  u.reg_write(UC_ARM_REG_SP,0x2005e000);u.reg_write(UC_ARM_REG_LR,ret|1);u.reg_write(UC_ARM_REG_R0,a);u.reg_write(UC_ARM_REG_R1,b)
++  u.emu_start(pc|1,ret,count=10000)
++  return u.reg_read(UC_ARM_REG_R0)
++ names={}
++ for n,wanted in [(b'CAT     BIN',b'CAT.BIN'),(b'S1      GIF',b'S1.GIF'),(b'S2      BMP',b'S2.BMP')]:
++  u.mem_write(src,n);u.mem_write(dst,bytes(16));assert run(0x080593e8,src,dst)==1
++  out=bytes(u.mem_read(dst,16)).split(b'\0')[0];assert out==wanted;names[n.decode()]=out.decode()
++ for n in (b'BAD     EXE',b'CAT     bin',b'S1/     GIF'):
++  u.mem_write(src,n);assert run(0x080593e8,src,dst)==0,n
++ seen=[]
++ def stop(u,pc,size,data):seen.append(pc);u.emu_stop()
++ for a in TARGETS.values():u.hook_add(UC_HOOK_CODE,stop,begin=a,end=a)
++ def packet(sub,raw):
++  b=bytes([0xbe,0x1a,len(raw)+11,sub,0,0,0,0])+raw
++  return b+struct.pack('<H',sum(b[3:])&65535)+b'\xed'
++ rows=[]
++ for sub,raw in [(1,b'CAT     BIN'+struct.pack('<IH',626800,37487)),(2,bytes(range(232))),(3,b'\x6f\x92'),(4,b''),(10,b''),(11,b'')]:
++  frame=packet(sub,raw);u.mem_write(src,frame);seen.clear()
++  run(0x080596ac,src,len(frame));assert seen==[TARGETS[sub]],(sub,seen)
++  rows.append({'stock_sub':sub,'frame_bytes':len(frame),'exact_native_handler_entry':hex(seen[0])})
++ return {'stock_sha':STOCK_SHA,'actual_machine_code':True,'names':names,'invalid_names_rejected':3,'dispatch':rows,'stopped_before_native_FAT_mutation':True,'physical_io':False}
++if __name__=='__main__':
++ p=argparse.ArgumentParser();p.add_argument('--stock',type=Path,required=True);a=p.parse_args();print(json.dumps(test(a.stock.read_bytes()),indent=2))
