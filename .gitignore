@@ -55,3 +55,12 @@ ips-preflight-source.patch
 *.jpg
 *.jpeg
 *.webp
+
+# Original-cat experimental assets: private, locally supplied, never commit
+CAT.BIN
+cat_external.h
+cat_assets.h
+asset-manifest.json
+*.rgb565le
+firmware/ips-monitor-original-cat-v4/cache_font.h
+firmware/ips-monitor-original-cat-v4/ui_assets.h
