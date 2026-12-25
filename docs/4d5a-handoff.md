@@ -104,6 +104,7 @@ binds actual verified 4D59 evidence; it is not part of this public tree.
   physical results from the exact separately authorized RAM-only session.
   No auto-start, no key logging, no public live installer. The bar layout is
   a technical placeholder, not an approved visual design.
-- Current woodfish optical confirmation on 4D5A and broad long-duration,
-  reconnect and wireless acceptance remain separate. Do not infer those
-  from owner codes or the prior 4D59 acceptance.
+- At 01:03 local time, the operator confirmed that the current 4D5A woodfish
+  page and interactions were normal as well. All four requested modes and
+  the Fn controls now have single-device operator acceptance. Extended,
+  reconnect and wireless acceptance are separate and remain unverified.

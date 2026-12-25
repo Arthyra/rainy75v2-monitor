@@ -20,7 +20,7 @@ Operator confirmed the physical BongoCat scene and typing response on 2026-12-26
 The same operator confirmed the two-bar monitor and Fn+-; six live frames and
 normal EXIT to NATIVE passed. After the host metadata fix, five more real
 frames averaged 4.47 s apart, and Fn+= handed control to CAT with no next
-telemetry packet. Current woodfish, wireless and extended acceptance remain pending.
+telemetry packet. Operator confirmed current woodfish and interaction at 01:03 local time; all four modes are now accepted on this device. Wireless and extended acceptance remain pending.
 The public GUI/host remain gated; no automatic physical storage/monitor action.
 The historical entries below describe earlier iterations only.
 
@@ -107,4 +107,4 @@ python -m rainy75v2_monitor.monitor_transport_v4_mock --scenario storage
 
 - Firmware patches remain versioned: [4D58 capacity](../firmware/ips-monitor-original-cat-v4/capacity-4d58/README.md), 4D59 native/DMA quiescence, and [4D5A raw FAT and commit](4d5a-handoff.md). Apply in order to the exact prior version, not directly onto an arbitrary checkout.
 - The 4D5A host capacity reader and GUI receipt inspection are published as source-only scaffolding, not live access authorization. Separate runtime and transport gates remain closed. Private program/activation receipts and binaries stay local.
-- Host regression: 248 tests + 56 subtests; storage dry-run: 42 tests + 5 subtests. These are not hardware verification.
+- Host regression: 252 tests + 56 subtests; storage dry-run: 42 tests + 5 subtests. These are not hardware verification.
