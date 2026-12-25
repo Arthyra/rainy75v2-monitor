@@ -1,6 +1,6 @@
 # Windows 传感器与预览使用指南
 
-[English README](../README.md) · [中文 README](../README.zh-CN.md)
+[中文 README](../README.md) · [English README](../README.en.md)
 
 本页描述 PC 端只读采集和预览。命令从仓库根目录运行，不会刷写、上传壁纸或启动真实 V4 监控。实验性固件的状态见 [4D5A 实机验收](4d5a-handoff.md)。
 
