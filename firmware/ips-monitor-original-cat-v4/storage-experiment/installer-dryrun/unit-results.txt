@@ -1,0 +1,25 @@
+test_approval_scope (test_asset_install_dryrun.InstallerTests.test_approval_scope) ... ok
+test_bad_provenance (test_asset_install_dryrun.InstallerTests.test_bad_provenance) ... ok
+test_exact_pin_rejects_fixture (test_asset_install_dryrun.InstallerTests.test_exact_pin_rejects_fixture) ... ok
+test_failed_prepare_no_write (test_asset_install_dryrun.InstallerTests.test_failed_prepare_no_write) ... ok
+test_full_size_synthetic_high_seq (test_asset_install_dryrun.InstallerTests.test_full_size_synthetic_high_seq) ... ok
+test_known_cached_prior_response_discarded_no_retry (test_asset_install_dryrun.InstallerTests.test_known_cached_prior_response_discarded_no_retry) ... ok
+test_malformed_directory_header_no_release (test_asset_install_dryrun.InstallerTests.test_malformed_directory_header_no_release) ... ok
+test_missing_backup_and_space (test_asset_install_dryrun.InstallerTests.test_missing_backup_and_space) ... ok
+test_no_abort_without_separate_approval (test_asset_install_dryrun.InstallerTests.test_no_abort_without_separate_approval) ... ok
+test_other_existing_files_preserved (test_asset_install_dryrun.InstallerTests.test_other_existing_files_preserved) ... ok
+test_readback_failure_no_release (test_asset_install_dryrun.InstallerTests.test_readback_failure_no_release) ... ok
+test_real_backend_hard_denied (test_asset_install_dryrun.InstallerTests.test_real_backend_hard_denied) ... ok
+test_rejection_explicit_qualified_abort_only (test_asset_install_dryrun.InstallerTests.test_rejection_explicit_qualified_abort_only) ... ok
+test_replacement_ack_qualified (test_asset_install_dryrun.InstallerTests.test_replacement_ack_qualified) ... ok
+test_stale_and_replayed_approval (test_asset_install_dryrun.InstallerTests.test_stale_and_replayed_approval) ... ok
+test_stale_wrong_malformed_timeout_no_retry_abort_release (test_asset_install_dryrun.InstallerTests.test_stale_wrong_malformed_timeout_no_retry_abort_release) ... ok
+test_stock_wire_fixture_and_checksum (test_asset_install_dryrun.InstallerTests.test_stock_wire_fixture_and_checksum) ... ok
+test_success_exact_fixed_order_and_no_hardware (test_asset_install_dryrun.InstallerTests.test_success_exact_fixed_order_and_no_hardware) ... ok
+test_wrong_capability_and_owner_no_writes (test_asset_install_dryrun.InstallerTests.test_wrong_capability_and_owner_no_writes) ... ok
+test_wrong_or_multiple_identity (test_asset_install_dryrun.InstallerTests.test_wrong_or_multiple_identity) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 4.525s
+
+OK

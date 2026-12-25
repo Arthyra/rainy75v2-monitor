@@ -102,6 +102,8 @@ class App:
         ttk.Button(actions,text="Stop",command=self._stop).pack(side="right")
         self.layout_label=self._label(p,"",fg=MUTED,bg=PANEL,wraplength=450)
         self.layout_label.pack(anchor="w",pady=(8,0))
+        self.owner_demo_button=ttk.Button(p,text="V4 owner demo (offline)",command=self._owner_demo)
+        self.owner_demo_button.pack(anchor="e",pady=(6,0))
         footer=tk.Frame(self.root,bg=BG);footer.pack(fill="x",padx=20,pady=(0,12))
         self.footer=self._label(footer,"",fg=MUTED,size=9)
         self.footer.pack(side="left")
@@ -148,7 +150,7 @@ class App:
         self.preview_caption.config(text=caption)
         self.layout_label.config(text=("320 × 172 · V3 monitor layout" if c.sample_kind=="v3" else f"320 × 172 · Offline V4 preview {c.settings.candidate_layout}"))
         busy=c.busy or self.quit_requested
-        for b in (self.preview_button,self.demo_button):
+        for b in (self.preview_button,self.demo_button,self.owner_demo_button):
             b.config(state="disabled" if busy else "normal")
         self.live_button.config(text=modes.start_text,state="normal" if modes.start_enabled else "disabled")
         self.stop_button.config(text=modes.stop_text,state="normal" if modes.stop_enabled else "disabled")
@@ -191,6 +193,14 @@ class App:
     def _demo(self):
         try:self.controller.start_demo();self._refresh()
         except Exception as e:messagebox.showerror("Demo",str(e),parent=self.root)
+
+    def _owner_demo(self):
+        # Offline-only presentation: never routes to the live controller.
+        if self.controller.busy:return
+        from .monitor_transport_v4_mock import demo
+        result=demo("fn",3)
+        rows=[row["title"] for row in result["rows"]]
+        messagebox.showinfo("V4 owner demo – OFFLINE ONLY", "Synthetic sequence (no hardware accessed):\n\n"+"\n→ ".join(rows)+"\n\nSimulated Fn exits monitor without automatic takeover.",parent=self.root)
 
     def _stop(self):
         self.controller.stop();self._refresh()

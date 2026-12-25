@@ -62,3 +62,5 @@ physical hardware or real startup registry was used during desktop GUI
 development. The public gated live V3 runtime remains experimental.
 
 See [monitor lifecycle](monitor-lifecycle.md) for sleep, USB and conflict handling and [portable Windows package](portable.md) for the installation-free build.
+
+The Preview tab additionally exposes an explicitly offline owner/Fn demo from [4D57 host simulation](4d57-host-offline.md). It does not query a device or change actual V3 evidence.

@@ -45,6 +45,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q firmware/ips-monitor-original-cat-v4/preflight/test_asset_storage_mock.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q firmware/ips-monitor-original-cat-v4/storage-experiment/installer-dryrun/test_asset_install_dryrun.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Create and start portable EXE without a device
         run: python tools/build_portable.py --output dist/portable
       - name: Preserve portable ZIP, hash and executable smoke evidence

@@ -200,3 +200,7 @@ The [V4 offline preflight](firmware/ips-monitor-original-cat-v4/preflight/README
 A separate [4D57 storage/owner experiment](firmware/ips-monitor-original-cat-v4/storage-experiment/README.md) adds offline-tested CAT/S1 transaction gating and a read-only owner-status model, without modifying the known 4D56 source or opening a physical gate. Do not apply it to the deployed V3. The [separate V4 native page correction](firmware/ips-monitor-original-cat-v4/native-page-gap/README.md) covers BE17 in both 4D56-D and the combined 4D57 storage model.
 
 The separate [native screen recovery and BE17 monitor-ownership regression note](docs/v3-native-screen-recovery.md) explains an observed recovered screen issue and the independently verified native page-transition defect. The historical physical V3 remains unchanged.
+
+Future physical validation is explicitly staged in [V4 physical acceptance](docs/v4-physical-acceptance.md); the offline model does not grant permission to flash, install cat assets, or start 4D57 monitoring.
+
+Host tools for the combined 4D57 candidate are deliberately [offline monitor/owner simulation](docs/4d57-host-offline.md) and [executable CAT/S1 installer dry-run](firmware/ips-monitor-original-cat-v4/storage-experiment/installer-dryrun/README.md) only; they cannot activate a real provider.

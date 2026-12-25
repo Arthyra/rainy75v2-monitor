@@ -35,3 +35,5 @@ Only D exact hash this experiment. No C result claimed. Test FAT write state, al
 
 ## Remaining before actual writes
 Physical main0.89 arbitrary 243B transmit and full native FAT/close/ACK/space/transaction semantics, actual no-race page1 precondition and stock power control, real provider-bound provenance, exact IPS-only recovery bytes/receipts, actual device fresh identity/capacity/erase assumptions, operator approval for exact new 4D57 image and separately CAT.BIN/S1.GIF storage/backup. Do not reuse old V3/4D56 whitelist, poke unverified device, install from community updater, bypass capability, or silently overwrite user wallpaper. Native list/size and external stock ACK verification mandatory; no production storage path currently.
+
+The [executable host installer dry-run](installer-dryrun/README.md) models the later combined 4D57+BE17 candidate, validates exact private inputs and strict approvals, and passes full synthetic transfers. Still no actual device transport or physical activation.

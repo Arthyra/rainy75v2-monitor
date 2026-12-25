@@ -20,6 +20,7 @@ def self_test(gui: bool = False) -> dict:
     from .snapshot import SystemSnapshot
     from .minimal_preview import render_minimal
     from .iceblue import render_iceblue
+    from .monitor_transport_v4_mock import demo as v4_demo
 
     pkg = importlib.resources.files("rainy75v2_monitor")
     for name in ("fonts/Quicksand-Variable.ttf", "fonts/Quicksand-OFL.txt", "collectors/read_lhm_cpu.ps1"):
@@ -40,11 +41,14 @@ def self_test(gui: bool = False) -> dict:
     ctl.stop()
     if ctl.busy:
         raise AssertionError("Synthetic demo did not stop")
+    v4 = v4_demo("fn",3)
+    if not v4["offline"] or v4["device_output"] or v4["rows"][-1]["event"]!="stopped":
+        raise AssertionError("Offline V4 owner/Fn demo failed or was not isolated")
     result = {
         "ok": True, "version": __version__, "platform": sys.platform,
         "frozen": bool(getattr(sys, "frozen", False)),
         "python": sys.version.split()[0], "tk": tk.TkVersion,
-        "psutil": psutil.__version__, "no_hardware": True,
+        "psutil": psutil.__version__, "no_hardware": True, "offline_v4_owner_demo": True,
         "native_frames": {name: hashlib.sha256(i.convert("RGB").tobytes()).hexdigest() for name, i in images.items()},
     }
     if sys.platform == "win32" and result["frozen"]:
