@@ -8,6 +8,11 @@ VALUE="Rainy75V2Monitor"
 KEY=r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 def idle_command(executable=None):
+    if getattr(sys, "frozen", False):
+        exe=Path(executable or sys.executable)
+        if not exe.is_absolute() or not exe.is_file():
+            raise ValueError("absolute existing portable executable required")
+        return subprocess.list2cmdline([str(exe),"--idle"])
     if executable is None:
         try:importlib.metadata.distribution("rainy75v2-monitor")
         except importlib.metadata.PackageNotFoundError as e:

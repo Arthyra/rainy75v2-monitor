@@ -10,7 +10,7 @@ python -m rainy75v2_monitor.gui
 
 For a no-device synthetic visual test, use `python -m rainy75v2_monitor.gui --demo --config <temporary-settings.json>`. This reads only the isolated preference path; saving preferences writes only that path.
 
-The app opens idle by default, shows unknown data until explicitly choosing
+The compact Control tab opens idle by default; the Preview tab is separate and does not render while hidden. It shows unknown data until explicitly choosing
 PC preview or Demo, and does not open, enumerate or send a report to a
 keyboard. Demo values are synthetic. PC preview collects existing host
 sensors, without keyboard HID, and uses the pixel-exact V4 minimal candidate
@@ -23,7 +23,7 @@ path, serial, verification method and reference. Enter your actual evidence
 in the explicit verification dialog; neither a displayed version nor the
 app's assertion proves installation. A second confirmation starts one
 bounded session. V3 physical output remains its existing Ice blue monitor
-layout, not V4 minimal. The GUI holds installation details only in memory.
+layout, not V4 minimal. The GUI holds installation details only in memory. To avoid retyping an existing independent verification, the Start dialog supports selecting a local JSON file with exactly `path`, `serial`, `installed_sha256`, `main_sha256`, `method`, `verification_ref` (all strings) and `allow_legacy_089_checksum` (boolean). This import never reads or changes the keyboard and is not independent proof by itself; use only actual verification records, never share them publicly. The checkbox and separate Start confirmation remain required for each session.
 No flasher, arbitrary report sender, stock page-switch command, automatic
 entry, or firmware update is included.
 
@@ -60,3 +60,5 @@ will not overwrite an unrelated existing startup entry.
 This GUI controller and Windows startup helper have fake-only tests. No
 physical hardware or real startup registry was used during desktop GUI
 development. The public gated live V3 runtime remains experimental.
+
+See [monitor lifecycle](monitor-lifecycle.md) for sleep, USB and conflict handling and [portable Windows package](portable.md) for the installation-free build.

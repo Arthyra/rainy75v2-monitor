@@ -1,0 +1,14 @@
+# Windows x64 / CPython 3.12 build-only environment. No driver or firmware.
+Pillow==13.0.0
+psutil==7.2.2
+hidapi==0.15.0
+pystray==0.19.5
+PyInstaller==6.22.3
+# Pinned transitive build/runtime dependencies for this Windows target.
+six==1.17.0
+altgraph==0.17.5
+packaging==26.4
+pyinstaller-hooks-contrib==2026.11
+setuptools==84.2.1
+pefile==2024.8.26 ; sys_platform == "win32"
+pywin32-ctypes==0.2.3 ; sys_platform == "win32"

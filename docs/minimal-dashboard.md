@@ -1,3 +1,7 @@
+# Visual status: technical placeholders only
+
+C and D have not been approved as final art. Their technical evidence is retained without claiming a visual decision.
+
 # Graphic-only ice-blue monitor — experimental V4 candidates
 
 The device-owner's latest preference is qualitative load visualization rather than precise numbers. **D is the provisional default**, with C an independently built alternative rather than a physical runtime layout switch. Earlier numeric A/B experiments were validated separately but superseded by this design.

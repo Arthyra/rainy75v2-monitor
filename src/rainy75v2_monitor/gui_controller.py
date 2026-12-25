@@ -14,6 +14,7 @@ import time
 
 from .snapshot import SystemSnapshot
 from .history import UsageHistory
+from .monitor_lifecycle import SessionInterrupted
 
 GROUPS={
     "CPU":("cpu_pct","cpu_power_w","cpu_temp_c","cpu_freq_mhz"),
@@ -88,6 +89,7 @@ class Event:
     snapshot: SystemSnapshot|None=None
     sequence: int|None=None
     final: bool=False
+    sample_at: float|None=None
 
 def mask_snapshot(snap,settings):
     """Disabled metrics become unknown, not zero; firmware layout stays fixed."""
@@ -109,7 +111,8 @@ class Controller:
         self.collector=collector
         self.live_open=live_open
         self.platform=platform
-        self.events=queue.Queue()
+        # A stalled UI cannot accumulate an unlimited preview backlog.
+        self.events=queue.Queue(maxsize=128)
         self.generation=0
         self.state=State.IDLE
         self.detail="Keyboard not checked. Native pages remain independent."
@@ -127,7 +130,15 @@ class Controller:
     def busy(self):return self._worker is not None and self._worker.is_alive()
 
     def _emit(self,generation,state,detail,*,snapshot=None,sequence=None,final=False):
-        self.events.put(Event(generation,state,detail,snapshot,sequence,final))
+        event=Event(generation,state,detail,snapshot,sequence,final,
+                    time.monotonic() if snapshot is not None else None)
+        # Single worker producer. Keep newest event; a final event is last
+        # for this generation and is never blocked by a full sample queue.
+        while True:
+            try:self.events.put_nowait(event);return
+            except queue.Full:
+                try:self.events.get_nowait()
+                except queue.Empty:pass
 
     def poll(self):
         """UI thread drains events; late events from prior generations ignored."""
@@ -142,7 +153,7 @@ class Controller:
                 self.state=event.state;self.detail=event.detail
                 if event.snapshot is not None:
                     self.snapshot=event.snapshot
-                    self.history.add(event.snapshot)
+                    self.history.add(event.snapshot,at=event.sample_at)
                 self.sequence=event.sequence
                 self.revision+=1
                 if event.final:self._terminal_generation=event.generation
@@ -163,7 +174,7 @@ class Controller:
         self.generation+=1
         self._terminal_generation=None
         self.revision+=1
-        self.snapshot=None;self.sequence=None;self.history=UsageHistory(max_gap=max(6,self.settings.preview_interval*2.5))
+        self.snapshot=None;self.sequence=None;self.history=UsageHistory(max_gap=12.5 if state==State.CHECKING else max(6,self.settings.preview_interval*2.5))
         self._stop=threading.Event()
         self.state=state;self.detail=detail
         self.sample_kind="v3" if state==State.CHECKING else "preview"
@@ -234,36 +245,47 @@ class Controller:
                 final=State.STOPPED;detail="Stopped before device access.";return
             deadline=time.monotonic()+assertion.duration_seconds-10
             t=self.live_open(assertion,explicit_live=True)
+            check=getattr(t,"check_continuity",lambda:None)
+            check()
             if stop.is_set() or time.monotonic()>=deadline:
                 final=State.STOPPED;detail="Stopped before capability probe.";return
             t.connect()
+            check()
             if stop.is_set() or time.monotonic()>=deadline:
                 final=State.STOPPED;detail="Stopped before monitor entry.";return
             t.enter_monitor()
+            check()
             clean=True
             self._emit(generation,State.ARMED,"V3 entry accepted; no screen confirmation yet.")
             index=0
             # End early enough to leave time for one clean EXIT. At most 30min.
             while not stop.is_set() and time.monotonic()<deadline:
+                check()
+                if not t.armed:break
                 start=time.monotonic()
                 snap=self._collect(index,settings)
-                if stop.is_set() or time.monotonic()>=deadline:break
+                check()
+                if stop.is_set() or time.monotonic()>=deadline or not t.armed:break
                 clean=False
                 seq=t.send_snapshot(snap)
                 visibility=t.wait_for_frame(seq,max_checks=8,interval=.10)
                 if visibility is None or not visibility.confirms_dma_for(seq):
                     raise RuntimeError("exact DMA completion missing")
+                check()
                 clean=True
                 self._emit(generation,State.STREAMING,
                     "Firmware reports matching frame DMA completion (not optical proof).",snapshot=snap,sequence=seq)
                 index+=1
                 stop.wait(max(0.,min(5.-(time.monotonic()-start),deadline-time.monotonic())))
+            check()
             if clean and t.armed:
                 clean=False
                 t.exit_monitor()
                 final=State.STOPPED;detail="EXIT acknowledged. Native page controls are independent."
             else:
                 final=State.DISARMED;detail="No known active monitor lease. Native page is not identified."
+        except SessionInterrupted as e:
+            final=State.UNKNOWN;detail=f"{e}. No retry or re-entry."
         except Exception:
             if t is not None and getattr(t,"connected",False) and not getattr(t,"armed",False):
                 final=State.DISARMED;detail="Monitor lease is no longer active. Device page is not identified."
